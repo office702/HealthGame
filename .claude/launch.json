@@ -1,0 +1,13 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "anesthesia-game",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "E:/Project/healthcaregame/lan_server.py"
+      ],
+      "port": 8090
+    }
+  ]
+}

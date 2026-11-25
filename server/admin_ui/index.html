@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>病例管理 · 临床镜像</title>
+<link rel="stylesheet" href="admin.css?v=2">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#/"><span class="mark"></span><b>临床镜像</b><i></i><span>病例管理</span></a>
+  <div class="bar-right">
+    <a class="ghost-link" href="/">返回游戏</a>
+    <span id="who" class="who" hidden></span>
+    <button id="logoutBtn" class="btn ghost small" hidden>退出登录</button>
+  </div>
+</header>
+
+<main id="app" aria-live="polite"></main>
+<div id="toast" class="toast" role="status"></div>
+
+<template id="tplSetup">
+  <section class="card narrow">
+    <h1>还没有管理员账号</h1>
+    <p>请在运行服务器的电脑上打开命令行，进入项目目录后运行下面的命令，按提示设置账号密码，然后刷新本页。</p>
+    <pre class="cmd">python server/set_admin_password.py</pre>
+    <p class="muted">密码只以加密形式保存在 server/admin_users.json，网页上不能创建账号。</p>
+  </section>
+</template>
+
+<template id="tplLogin">
+  <section class="card narrow">
+    <h1>管理员登录</h1>
+    <form id="loginForm" class="form">
+      <label>账号<input name="username" autocomplete="username" required value="admin"></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="form-error" id="loginError" role="alert"></p>
+      <button class="btn primary" type="submit">登录</button>
+    </form>
+  </section>
+</template>
+
+<script src="admin.js?v=2"></script>
+</body>
+</html>

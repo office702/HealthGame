@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>麻醉科临床模拟训练系统 · Anesthesia Simulator</title>
+<style>
+  :root{
+    --bg:#070b12; --panel:#0d1521; --panel2:#111c2b; --line:#1d2c40;
+    --txt:#dce8f7; --muted:#7e93ad; --dim:#526780;
+    --ecg:#3ce57b; --pleth:#34d9f2; --co2:#ffd15c; --resp:#e6edf7;
+    --cyan:#37d6e8; --amber:#ffc65c; --red:#ff5d70; --violet:#b08cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--txt); overflow:hidden;
+    font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    font-size:13px; -webkit-font-smoothing:antialiased;
+  }
+  button,input,select{font-family:inherit}
+  button{cursor:pointer}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    height:58px; display:flex; align-items:center; gap:16px; padding:0 16px;
+    background:linear-gradient(180deg,#111c2b,#0b1420);
+    border-bottom:1px solid var(--line); box-shadow:0 2px 14px #0008;
+  }
+  .logo{display:flex;align-items:center;gap:10px;min-width:250px}
+  .logo-mark{
+    width:32px;height:32px;border-radius:8px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#17b3a6,#0a6c78);color:#eafffb;font-weight:800;font-size:17px;
+    box-shadow:0 0 16px #14b8a655;
+  }
+  .logo b{font-size:15px;letter-spacing:.5px;display:block}
+  .logo span{font-size:10px;color:var(--muted);letter-spacing:2px}
+  .divider{width:1px;height:30px;background:var(--line)}
+  .case-info{display:flex;gap:22px;flex:1;overflow:hidden}
+  .case-info div{min-width:0}
+  .case-info label{display:block;font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:3px}
+  .case-info strong{font-size:12px;font-weight:600;white-space:nowrap}
+  .top-ctrl{display:flex;align-items:center;gap:8px}
+  .clock{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;letter-spacing:1px;color:#fff;min-width:78px;text-align:right}
+  .btn{
+    background:#162437;border:1px solid #24374f;color:var(--txt);
+    padding:7px 12px;border-radius:6px;font-size:12px;transition:.15s;
+  }
+  .btn:hover{background:#1e3250;border-color:#35628c}
+  .btn.pri{background:#0e7c82;border-color:#12a5a8;color:#efffff}
+  .btn.pri:hover{background:#10959a}
+  .speed{display:flex;border:1px solid #24374f;border-radius:6px;overflow:hidden}
+  .speed button{background:#101c2b;border:0;color:var(--muted);padding:7px 9px;font-size:11px}
+  .speed button.on{background:#0e7c82;color:#fff}
+
+  /* ---------- 主布局 ---------- */
+  .main{
+    height:calc(100% - 58px - 26px); display:grid; gap:10px; padding:10px;
+    grid-template-columns:minmax(360px,32%) minmax(440px,1fr) minmax(290px,25%);
+  }
+  .col{display:flex;flex-direction:column;gap:10px;min-height:0}
+  .panel{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:9px;
+    box-shadow:0 4px 18px #0005, inset 0 1px 0 #ffffff08;
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  }
+  .phead{
+    height:34px;flex:none;display:flex;align-items:center;justify-content:space-between;
+    padding:0 11px;border-bottom:1px solid var(--line);
+    background:#0c1624;font-size:11px;letter-spacing:.6px;color:#b9cce1;
+  }
+  .phead .tag{font-size:10px;color:var(--dim);letter-spacing:1px}
+  .pbody{padding:10px;min-height:0;flex:1;overflow:auto}
+  .pbody::-webkit-scrollbar{width:6px}
+  .pbody::-webkit-scrollbar-thumb{background:#263a52;border-radius:4px}
+
+  /* ---------- 监护仪 ---------- */
+  .monitor{flex:1;background:#04080d;border-color:#1a2b3c}
+  .monitor .phead{background:#08121e;color:#9dffd0}
+  .mon-body{flex:1;display:grid;grid-template-columns:1fr 128px;min-height:0}
+  .waves{display:flex;flex-direction:column;min-height:0;border-right:1px solid #14202e}
+  .wave-row{position:relative;flex:1;min-height:0;border-bottom:1px solid #0d1824;overflow:hidden}
+  .wave-row:last-child{border-bottom:0}
+  .wave-row .wlab{
+    position:absolute;left:7px;top:5px;z-index:2;font-size:10px;font-weight:700;
+    letter-spacing:1px;background:#04080dbb;padding:2px 4px;border-radius:3px;
+  }
+  .wave-row canvas{width:100%;height:100%;display:block}
+  .vitals{display:flex;flex-direction:column;min-height:0}
+  .vital{flex:1;border-bottom:1px solid #0e1a27;padding:4px 8px;display:flex;flex-direction:column;justify-content:center}
+  .vital:last-child{border-bottom:0}
+  .vital .cap{font-size:10px;color:var(--muted);letter-spacing:.5px;display:flex;justify-content:space-between}
+  .vital .cap i{font-style:normal;font-size:9px;color:var(--dim)}
+  .vital .num{font-size:32px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+  .vital .num small{font-size:11px;font-weight:500;letter-spacing:0;margin-left:3px;color:var(--muted)}
+  .vital.hr .num{color:var(--ecg)} .vital.spo2 .num{color:var(--pleth)}
+  .vital.nibp .num{color:#ff8fa3;font-size:22px} .vital.etco2 .num{color:var(--co2)}
+  .vital.rr .num{color:#e6edf7;font-size:26px} .vital.temp .num{color:#c9a8ff;font-size:22px}
+  .alarmbar{
+    flex:none;min-height:28px;display:flex;align-items:center;gap:8px;padding:0 10px;
+    background:#0a1a12;border-top:1px solid #143324;color:#6ee7a0;font-size:11px;
+  }
+  .alarmbar.active{background:#3a1018;border-color:#7e2334;color:#ff9eab;animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.62}}
+  .dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+
+  /* ---------- 术野 ---------- */
+  .scene{flex:none;height:214px;position:relative;background:#07101b;overflow:hidden}
+  .scene svg{width:100%;height:100%;display:block}
+  .scene-tag{
+    position:absolute;left:10px;top:9px;font-size:10px;letter-spacing:1px;color:#7fd4e8;
+    background:#06121ccc;border:1px solid #1d4657;padding:3px 7px;border-radius:4px;
+  }
+  .lary{
+    position:absolute;right:10px;bottom:9px;width:140px;height:100px;border:1px solid #2b4a60;
+    border-radius:6px;overflow:hidden;background:#03080e;box-shadow:0 4px 16px #000a;
+  }
+  .lary .lt{position:absolute;z-index:2;left:5px;top:4px;font-size:9px;color:#8fd8e8;letter-spacing:.5px}
+  .lary svg{width:100%;height:100%}
+  .scene-actions{position:absolute;left:10px;bottom:10px;display:flex;gap:6px}
+  .sbtn{
+    background:#0e2233e8;border:1px solid #2a5d74;color:#a8dcea;font-size:10px;
+    padding:6px 9px;border-radius:5px;
+  }
+  .sbtn:hover{background:#16425b}
+  .sbtn.done{border-color:#1d7a55;color:#76e6ae;background:#0a2a20}
+  .sbtn:disabled{opacity:.35;cursor:not-allowed}
+
+  /* ---------- 麻醉机 ---------- */
+  .machine{flex:1;min-height:0}
+  .machine-grid{display:grid;grid-template-columns:150px 1fr;gap:12px;height:100%}
+  .vapor{
+    border:1px solid #22374d;border-radius:8px;background:radial-gradient(circle at 50% 40%,#18293c,#0a1420);
+    display:flex;flex-direction:column;align-items:center;padding:9px;gap:6px;
+  }
+  .dial{
+    width:96px;height:96px;border-radius:50%;position:relative;
+    background:conic-gradient(from 225deg,#0c5f66 0deg,#12b0b6 90deg,#ffd15c 200deg,#ff6b78 270deg,#17293a 271deg 360deg);
+    box-shadow:0 0 0 5px #0b1826,0 0 0 6px #2a4055,inset 0 0 18px #000;
+  }
+  .dial:after{
+    content:"";position:absolute;inset:13px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#21354a,#0a1420);
+    box-shadow:inset 0 0 12px #000;
+  }
+  .needle{
+    position:absolute;left:50%;top:50%;width:3px;height:38px;background:#f4fbff;border-radius:2px;
+    transform-origin:50% 100%;transform:translate(-50%,-100%) rotate(0deg);z-index:3;
+    box-shadow:0 0 6px #fff;
+  }
+  .dial-val{position:absolute;left:50%;top:57%;transform:translate(-50%,-50%);z-index:4;font-size:17px;font-weight:800;color:#fff;text-shadow:0 1px 4px #000}
+  .vapor-title{font-size:11px;color:#a9c2da;letter-spacing:1px}
+  .vapor-sub{font-size:9px;color:var(--dim)}
+  .stepper{display:flex;gap:5px}
+  .stepper button{width:30px;height:24px;background:#15283b;border:1px solid #2b4863;color:#cfe6fa;border-radius:4px;font-size:14px;line-height:1}
+  .stepper button:hover{background:#1c3b58}
+  .vent{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .vent-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .seg{display:flex;border:1px solid #263d55;border-radius:5px;overflow:hidden}
+  .seg button{background:#0f1b29;border:0;color:#8298b1;padding:5px 9px;font-size:10px}
+  .seg button.on{background:#146b78;color:#eaffff}
+  .pres-wrap{position:relative;flex:1;min-width:100px;height:34px;border:1px solid #1d3045;border-radius:5px;background:#060e18;overflow:hidden}
+  .pres-wrap canvas{width:100%;height:100%;display:block}
+  .pres-lab{position:absolute;left:5px;top:3px;font-size:9px;color:#9fe0d0;z-index:2}
+  .params{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .param{background:#0b1725;border:1px solid #1e3147;border-radius:6px;padding:6px 8px}
+  .param label{display:block;font-size:9px;color:var(--muted);margin-bottom:3px}
+  .param .pv{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:#d8ecff}
+  .param .pv small{font-size:9px;color:var(--muted);font-weight:400}
+  .sliders{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .slider{background:#0b1725;border:1px solid #1e3147;border-radius:6px;padding:6px 8px}
+  .slider label{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-bottom:4px}
+  .slider label b{color:#bfe9ff;font-size:10px}
+  input[type=range]{width:100%;height:4px;appearance:none;background:#22374d;border-radius:3px;outline:none}
+  input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#3ad6e0;box-shadow:0 0 6px #3ad6e0aa;cursor:pointer}
+
+  /* ---------- 给药 ---------- */
+  .drugs{flex:1;min-height:0}
+  .drug-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .drug{
+    background:#0b1725;border:1px solid #1e3147;border-radius:6px;padding:7px 8px;
+    position:relative;overflow:hidden;transition:.15s;
+  }
+  .drug:hover{border-color:#35668c;transform:translateY(-1px)}
+  .drug.flash{background:#16423f;border-color:#2fd3b4}
+  .drug .bar{position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+  .drug .nm{font-size:11px;font-weight:700;color:#e2eefb}
+  .drug .ds{font-size:9px;color:var(--muted);margin:3px 0 6px}
+  .drug .go{
+    width:100%;background:#12283c;border:1px solid #2a4d6b;color:#b9e2f7;border-radius:4px;
+    padding:4px;font-size:10px;
+  }
+  .drug .go:hover{background:#1a4a6b;border-color:#3a8cb8}
+  .infusions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:9px;padding-top:9px;border-top:1px dashed #243a52}
+
+  /* ---------- 右栏 ---------- */
+  .depth{flex:none}
+  .bis-row{display:flex;align-items:flex-end;gap:10px;margin-bottom:8px}
+  .bis-row .big{font-size:34px;font-weight:800;line-height:1;color:#8ce8ff;font-variant-numeric:tabular-nums}
+  .bis-row .big small{font-size:11px;color:var(--muted);font-weight:400}
+  .bis-state{margin-left:auto;font-size:11px;padding:4px 8px;border-radius:4px;background:#153a35;color:#79e6bb;border:1px solid #216b58}
+  .bis-track{height:12px;border-radius:6px;overflow:hidden;display:flex;background:#122033;border:1px solid #243a52}
+  .bis-track div{height:100%;font-size:0}
+  .bis-mark{height:10px;position:relative;margin-top:3px}
+  .bis-mark i{position:absolute;top:0;width:2px;height:10px;background:#fff;box-shadow:0 0 6px #fff;transition:left .4s}
+  .mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}
+  .mini{background:#0a1624;border:1px solid #1d3046;border-radius:5px;padding:6px 8px;font-size:10px;color:var(--muted)}
+  .mini b{display:block;font-size:15px;color:#d5e8fa;margin-top:2px}
+  .trends{flex:none;height:150px}
+  .trends .pbody{padding:5px 8px}
+  .trends canvas{width:100%;height:100%;display:block}
+  .legend{display:flex;gap:11px;font-size:9px;color:var(--muted);margin-top:3px}
+  .legend i{display:inline-block;width:9px;height:2px;vertical-align:middle;margin-right:3px}
+  .tasks{flex:none}
+  .task{display:flex;align-items:center;gap:7px;padding:5px 2px;font-size:11px;color:#b6c9dd;border-bottom:1px dashed #1c2d41}
+  .task:last-child{border-bottom:0}
+  .task .ck{width:15px;height:15px;border-radius:4px;border:1px solid #3a5875;display:grid;place-items:center;font-size:10px;flex:none}
+  .task.done{color:#6fdca7}
+  .task.done .ck{background:#177a58;border-color:#2bc98e;color:#eafff5}
+  .task.active{color:#ffd98a}
+  .task.active .ck{border-color:#ffc65c;box-shadow:0 0 8px #ffc65c55}
+  .log{flex:.7;min-height:80px}
+  .log-list{font-size:10px;line-height:1.65}
+  .log-list div{display:flex;gap:7px;border-bottom:1px solid #142235;padding:2px 0}
+  .log-list time{color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+  .log-list .warn{color:#ffcf7a} .log-list .bad{color:#ff8b98} .log-list .ok{color:#7ce4b0}
+  .score{flex:none;display:flex;align-items:center;justify-content:space-between}
+  .score .sc{font-size:26px;font-weight:800;color:#ffe08a;font-variant-numeric:tabular-nums}
+  .score .sc small{font-size:10px;color:var(--muted);font-weight:400}
+
+  .statusbar{
+    height:26px;display:flex;align-items:center;gap:18px;padding:0 14px;
+    background:#0a1420;border-top:1px solid var(--line);font-size:10px;color:var(--dim);
+  }
+  .statusbar b{color:#63c8d8;font-weight:600}
+  .statusbar .right{margin-left:auto}
+
+  /* ---------- 考点闯关条 ---------- */
+  .quizbar{display:none;height:78px;flex:none;align-items:center;gap:14px;padding:8px 16px;
+    background:linear-gradient(180deg,#132a3f,#0c1b2b);border-bottom:1px solid #2c5270;
+    box-shadow:0 3px 14px #0006}
+  body.quiz .quizbar{display:flex}
+  body.quiz .main{height:calc(100% - 58px - 78px - 26px)}
+  .quizbar .qstep{width:128px;flex:none}
+  .quizbar .qstep b{display:block;font-size:13px;color:#7fe4c0;letter-spacing:.5px}
+  .quizbar .qstep span{font-size:9px;color:var(--muted)}
+  .quizbar .qprog{height:4px;background:#233d54;border-radius:3px;margin-top:6px;overflow:hidden}
+  .quizbar .qprog i{display:block;height:100%;background:linear-gradient(90deg,#17a5a8,#5ee0a8);transition:width .3s}
+  .quizbar .qbody{flex:1;min-width:0}
+  .quizbar .qbody label{display:block;font-size:9px;color:#7fd4e8;letter-spacing:1px;margin-bottom:3px}
+  .quizbar .qbody div{font-size:12px;color:#e0eefb;line-height:1.45}
+  .quizbar .qtimer{text-align:center;flex:none;min-width:70px}
+  .quizbar .qtimer label{display:block;font-size:9px;color:var(--muted)}
+  .quizbar .qtimer b{font-size:26px;color:#7fe4c0;font-variant-numeric:tabular-nums;letter-spacing:1px}
+  .btn.submit{background:#0e7c82;border-color:#2ad0c8;color:#f0ffff;font-weight:700;padding:10px 16px;font-size:13px}
+  .btn.submit:hover{background:#12979c}
+  .btn.hint{background:#4a3715;border-color:#a07a2c;color:#ffe1a0}
+
+  /* ---------- 手术单 ---------- */
+  .sheet{width:min(660px,92vw);background:#f3f0e6;color:#1f2b36;border-radius:5px;padding:24px 30px 26px;
+    box-shadow:0 24px 70px #000c;border:1px solid #d4ccb8}
+  .sheet-head{text-align:center;border-bottom:2px solid #33475a;padding-bottom:10px;margin-bottom:14px}
+  .sheet-head h1{font-size:20px;letter-spacing:5px}
+  .sheet-head p{font-size:10px;letter-spacing:2px;color:#61717f;margin-top:4px}
+  .sheet-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;font-size:12px}
+  .sheet-grid div{border-bottom:1px dotted #a9b3bb;padding-bottom:4px}
+  .sheet-grid label{display:block;font-size:9px;color:#6c7b88}
+  .sheet-grid b{font-size:12px}
+  .sheet h3{font-size:12px;margin:14px 0 6px;color:#33475a;letter-spacing:1px}
+  .sheet table{width:100%;border-collapse:collapse;font-size:11px}
+  .sheet th,.sheet td{border:1px solid #b9c1c8;padding:5px 8px;text-align:left}
+  .sheet th{background:#e3e6e4;width:25%;font-weight:600;color:#3b4d5c}
+  .sheet-note{margin-top:12px;background:#e8e4d7;border-left:3px solid #a07a2c;padding:8px 10px;font-size:11px;line-height:1.6;color:#4c4330}
+  .sheet .enter{display:block;width:100%;margin-top:16px;padding:11px;font-size:14px;letter-spacing:2px}
+  .fbanswer{margin-top:14px;background:#0b1a29;border:1px solid #28455e;border-radius:6px;padding:11px 13px;text-align:left;font-size:11px;line-height:1.75;color:#cfe3f4}
+  .atitle{font-size:9px;letter-spacing:1px;color:#7fd4e8;margin-bottom:4px;font-weight:700}
+  .fbanswer .atitle:not(:first-child){margin-top:11px;border-top:1px dashed #28455e;padding-top:9px}
+  #rAnswers{display:none;margin-top:16px;text-align:left;max-height:190px;overflow:auto}
+  .arow{border-bottom:1px solid #233b53;padding:6px 0;font-size:10px;line-height:1.6;color:#bcd3e6}
+  .arow b{color:#ffd98a;display:block;font-size:11px}
+  .btn.hint{background:#4a3715;border-color:#a07a2c;color:#ffe1a0}
+  .btn.hint:hover{background:#63491c}
+
+  /* ---------- 患者安全储备 / 失误 ---------- */
+  .reserve{display:flex;align-items:center;gap:7px;background:#0a1623;border:1px solid #24374f;border-radius:6px;padding:5px 8px}
+  .reserve label{font-size:9px;color:var(--muted);letter-spacing:.3px;white-space:nowrap}
+  .reserve .bar{width:66px;height:7px;border-radius:4px;background:#25384c;overflow:hidden}
+  .reserve .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#1f9d74,#5ee0a8);transition:width .3s}
+  .reserve b{font-size:11px;color:#8ce8c0;font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+  .reserve.warn .bar i{background:linear-gradient(90deg,#d99b2b,#ffd15c)} .reserve.warn b{color:#ffd15c}
+  .reserve.crit .bar i{background:linear-gradient(90deg,#c72f45,#ff6b7d)} .reserve.crit b{color:#ff8b98}
+
+  /* ---------- 考核项 ---------- */
+  .assess{flex:1.4;min-height:150px}
+  .assess-note{font-size:9px;color:#7e93ad;line-height:1.5;padding:0 1px 6px;border-bottom:1px dashed #23384f;margin-bottom:4px}
+  .aitem{border-bottom:1px solid #162739;padding:5px 2px;position:relative;padding-left:12px}
+  .aitem:before{content:"";position:absolute;left:1px;top:9px;width:6px;height:6px;border-radius:50%;background:#3f5b78}
+  .aitem.pass:before{background:#3ddb9a;box-shadow:0 0 7px #3ddb9a}
+  .aitem.run:before{background:#ffd15c;box-shadow:0 0 7px #ffd15c}
+  .aitem .an{font-size:10px;color:#cddfef;font-weight:600}
+  .aitem.pass .an{color:#7ce4b0}
+  .aitem .ar{font-size:9px;color:var(--dim);margin-top:1px}
+  .aitem .ar b{color:#ffd98a;font-weight:600}
+  .aitem .av{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-top:1px}
+  .aitem .av b{color:#bfe9ff;font-variant-numeric:tabular-nums}
+  .aitem .av span{font-size:9px;color:#6d839b}
+  .aitem.pass .av span{color:#5bdca2} .aitem.run .av span{color:#ffd15c}
+  .drug .dose{display:flex;align-items:center;justify-content:center;gap:3px;margin:1px 0 5px}
+  .drug .dose button{width:19px;height:17px;line-height:1;padding:0;background:#13283a;border:1px solid #2a4a63;color:#bfe4f7;border-radius:3px;font-size:11px}
+  .drug .dose button:hover{background:#1d4a67}
+  .drug .dose span{font-size:11px;font-weight:700;color:#ffe1a0;min-width:50px;text-align:center;font-variant-numeric:tabular-nums}
+  .errpill{display:inline-block;margin-left:8px;padding:1px 6px;border-radius:9px;background:#4a1823;color:#ff9eab;font-size:10px}
+
+  /* ---------- 结果弹窗 ---------- */
+  .overlay{position:fixed;inset:0;z-index:50;background:#02070ccd;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center}
+  .overlay.show{display:flex}
+  .result{width:min(560px,90vw);border:1px solid #2c8d72;border-radius:12px;padding:26px 30px;text-align:center;
+    background:linear-gradient(180deg,#14283a,#0a1522);box-shadow:0 18px 60px #000b,0 0 40px #2fd3a322}
+  .result.fail{border-color:#9a3344;box-shadow:0 18px 60px #000b,0 0 40px #ff5d7022}
+  .ricon{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;font-size:30px;
+    background:#124e3c;color:#75edb2;border:2px solid #35d69a}
+  .result.fail .ricon{background:#4b1620;color:#ff9eab;border-color:#ff6b7d}
+  .result h2{font-size:24px;letter-spacing:1px;color:#8ff0c2}
+  .result.fail h2{color:#ff9eab}
+  .result p{font-size:12px;color:var(--muted);margin:9px 0 18px;line-height:1.6}
+  .rstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:left}
+  .rstats div{background:#0b1a29;border:1px solid #233b53;border-radius:6px;padding:8px 10px}
+  .rstats label{display:block;font-size:9px;color:var(--muted)}
+  .rstats b{display:block;font-size:17px;color:#dcf0ff;margin-top:3px;font-variant-numeric:tabular-nums}
+  .rbtns{display:flex;gap:10px;justify-content:center;margin-top:20px}
+  @media(max-width:1400px){
+    .main{grid-template-columns:340px 1fr 280px}
+    .drug-grid{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-mark">✚</div>
+    <div><b>麻醉临床模拟训练系统</b><span>ANESTHESIA SIMULATOR · v2.4</span></div>
+  </div>
+  <div class="divider"></div>
+  <div class="case-info">
+    <div><label>病例场景 / CASE</label><strong>腹腔镜胆囊切除术 · 全身麻醉</strong></div>
+    <div><label>患者 / PATIENT</label><strong>张某，男，45岁，68 kg</strong></div>
+    <div><label>ASA 分级</label><strong>Ⅱ 级 · 无困难气道史</strong></div>
+    <div><label>术中状态</label><strong id="phaseTxt">入室准备</strong></div>
+  </div>
+  <div class="top-ctrl">
+    <div class="reserve" id="reserveBox">
+      <label>患者安全储备</label>
+      <div class="bar"><i id="reserveFill"></i></div>
+      <b id="reserveTxt">100%</b>
+    </div>
+    <div class="clock" id="clock">00:00</div>
+    <div class="speed">
+      <button data-sp="1" class="on">1×</button><button data-sp="2">2×</button><button data-sp="5">5×</button>
+    </div>
+    <button class="btn hint" id="hintBtn">💡 正确操作提示</button>
+    <button class="btn" id="pauseBtn">⏸ 暂停</button>
+    <button class="btn pri" id="resetBtn">↺ 重新开始</button>
+  </div>
+</div>
+
+<div class="quizbar">
+  <div class="qstep">
+    <b id="qTitle">考点 1 / 5</b>
+    <span>当前考核环节</span>
+    <div class="qprog"><i id="qProgress"></i></div>
+  </div>
+  <div class="qbody">
+    <label>当前患者状态 · 问题</label>
+    <div id="qText"></div>
+  </div>
+  <div class="qtimer"><label>剩余时间</label><b id="qTime">01:30</b></div>
+  <button class="btn submit" id="qSubmit">提交当前处置</button>
+</div>
+
+<div class="main">
+  <!-- ================= 左：监护仪 ================= -->
+  <div class="col">
+    <div class="panel monitor">
+      <div class="phead"><span>◉ 多参数监护仪 · VITALVIEW M9</span><span class="tag">床号 OR-03　|　导联 Ⅱ</span></div>
+      <div class="mon-body">
+        <div class="waves">
+          <div class="wave-row"><span class="wlab" style="color:var(--ecg)">ECG Ⅱ　×1.0</span><canvas id="wEcg"></canvas></div>
+          <div class="wave-row"><span class="wlab" style="color:var(--pleth)">SpO₂ PLETH</span><canvas id="wPleth"></canvas></div>
+          <div class="wave-row"><span class="wlab" style="color:var(--co2)">EtCO₂ CAPNO</span><canvas id="wCo2"></canvas></div>
+          <div class="wave-row"><span class="wlab" style="color:var(--resp)">RESP 阻抗</span><canvas id="wResp"></canvas></div>
+        </div>
+        <div class="vitals">
+          <div class="vital hr"><div class="cap"><span>HR 心率</span><i>bpm</i></div><div class="num" id="vHr">78</div></div>
+          <div class="vital spo2"><div class="cap"><span>SpO₂ 血氧</span><i>%</i></div><div class="num" id="vSpo2">98</div></div>
+          <div class="vital nibp"><div class="cap"><span>NIBP 血压</span><i>mmHg</i></div><div class="num" id="vNibp">118/76</div></div>
+          <div class="vital etco2"><div class="cap"><span>EtCO₂</span><i>mmHg</i></div><div class="num" id="vCo2">36</div></div>
+          <div class="vital rr"><div class="cap"><span>RR 呼吸</span><i>/min</i></div><div class="num" id="vRr">14</div></div>
+          <div class="vital temp"><div class="cap"><span>TEMP 体温</span><i>℃</i></div><div class="num" id="vTemp">36.7</div></div>
+        </div>
+      </div>
+      <div class="alarmbar" id="alarmBar"><span class="dot"></span><span id="alarmTxt">生命体征平稳 · 无活动性报警</span></div>
+    </div>
+    <div class="panel trends">
+      <div class="phead"><span>◉ 趋势图（近 120 s）</span><span class="tag">实时</span></div>
+      <div class="pbody"><canvas id="trendCanvas"></canvas>
+        <div class="legend"><span><i style="background:#ff8fa3"></i>MAP</span><span><i style="background:#3ce57b"></i>HR</span><span><i style="background:#37d6e8"></i>BIS</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 中：术野 + 麻醉机 + 给药 ================= -->
+  <div class="col">
+    <!-- 术野 -->
+    <div class="panel">
+      <div class="phead"><span>◉ 术野 / 气道模拟视图</span><span class="tag" id="airwayTag">自主呼吸 · 未建立人工气道</span></div>
+      <div class="scene">
+        <svg viewBox="0 0 620 214" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="room" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#0b1b2b"/><stop offset="1" stop-color="#050b13"/>
+            </linearGradient>
+            <linearGradient id="bed" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#3c5b74"/><stop offset="1" stop-color="#152b3d"/>
+            </linearGradient>
+            <radialGradient id="lamp"><stop offset="0" stop-color="#d9faff" stop-opacity=".5"/><stop offset="1" stop-color="#d9faff" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="620" height="214" fill="url(#room)"/>
+          <g stroke="#123049" stroke-width="1" opacity=".65">
+            <path d="M0 170 L620 170 M0 190 L620 190 M0 210 L620 210"/>
+            <path d="M310 170 L60 214 M310 170 L200 214 M310 170 L420 214 M310 170 L560 214"/>
+          </g>
+          <ellipse cx="300" cy="26" rx="150" ry="34" fill="url(#lamp)"/>
+          <g fill="#9fd8ea" opacity=".55"><rect x="246" y="0" width="108" height="7" rx="3"/></g>
+          <!-- 输液架 -->
+          <g stroke="#45637c" stroke-width="2" fill="none">
+            <path d="M556 168 L556 38 M530 38 L582 38 M556 40 L556 54"/>
+          </g>
+          <rect x="540" y="54" width="14" height="28" rx="3" fill="#7fd4e8" opacity=".75"/>
+          <path d="M547 82 Q547 110 520 126" stroke="#7fd4e8" stroke-width="1.6" fill="none" opacity=".8"/>
+          <!-- 手术床 -->
+          <rect x="70" y="146" width="400" height="16" rx="5" fill="url(#bed)"/>
+          <rect x="96" y="162" width="12" height="40" fill="#1a3247"/>
+          <rect x="424" y="162" width="12" height="40" fill="#1a3247"/>
+          <!-- 患者 -->
+          <g id="chest" style="transform-origin:280px 130px">
+            <path d="M150 141 Q165 100 245 100 L410 103 Q440 108 438 141 Z" fill="#2e6c8e"/>
+            <path d="M150 141 Q165 100 245 100 L410 103 Q440 108 438 141 Z" fill="none" stroke="#4e9cbe" stroke-width="1"/>
+            <path d="M200 104 Q240 92 300 96" stroke="#8fd8ea" stroke-width="1.2" fill="none" opacity=".5"/>
+          </g>
+          <!-- 头 -->
+          <ellipse cx="112" cy="126" rx="31" ry="24" fill="#c69a86"/>
+          <path d="M84 118 Q88 99 112 99 Q136 99 139 117 Q124 108 84 118Z" fill="#28333d"/>
+          <!-- 气道 / 呼吸回路 -->
+          <path id="tubePath" d="M112 122 Q112 92 146 88 Q180 84 190 62" stroke="#d9e9f5" stroke-width="4" fill="none" opacity=".25"/>
+          <path d="M190 62 L190 34 Q190 20 210 20 L246 20" stroke="#86c9dc" stroke-width="2" fill="none" opacity=".5"/>
+          <!-- 监护电极 -->
+          <g fill="#ffd15c" opacity=".9"><circle cx="176" cy="112" r="2.5"/><circle cx="252" cy="106" r="2.5"/><circle cx="336" cy="110" r="2.5"/></g>
+          <path d="M176 112 Q160 70 120 32 M252 106 Q250 60 200 30 M336 110 Q370 60 400 30" stroke="#ffd15c" stroke-width="1" fill="none" opacity=".35"/>
+          <!-- 动脉穿刺 -->
+          <path d="M400 126 L428 118" stroke="#ff8fa3" stroke-width="2"/>
+          <circle cx="400" cy="126" r="3" fill="#ff8fa3"/>
+        </svg>
+        <div class="scene-tag">OR-03　手术间实时视图</div>
+        <div class="lary">
+          <div class="lt">喉镜视野 / LARYNX</div>
+          <svg viewBox="0 0 140 100">
+            <rect width="140" height="100" fill="#061018"/>
+            <ellipse cx="70" cy="52" rx="46" ry="35" fill="#7a2634" opacity=".55"/>
+            <ellipse cx="70" cy="52" rx="34" ry="25" fill="#2f0d18"/>
+            <path d="M70 38 Q56 48 58 64 Q68 60 70 48 Q72 60 82 64 Q84 48 70 38Z" fill="#ff9aa8" opacity=".8"/>
+            <path id="glottis" d="M70 42 L70 66" stroke="#ffd9df" stroke-width="1.6" opacity=".8"/>
+            <g id="ettInLary" opacity="0">
+              <rect x="64" y="24" width="12" height="46" rx="5" fill="#dff5ff" opacity=".85"/>
+              <ellipse cx="70" cy="70" rx="7" ry="3" fill="#9fe3ff"/>
+            </g>
+            <path d="M10 0 L10 100 M130 0 L130 100" stroke="#253a4c" stroke-width="6" opacity=".6"/>
+          </svg>
+        </div>
+        <div class="scene-actions">
+          <button class="sbtn" id="btnScope">🔦 喉镜暴露</button>
+          <button class="sbtn" id="btnIntubate" disabled>🩺 气管插管</button>
+          <button class="sbtn" id="btnAusc" disabled>👂 听诊确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 麻醉机 -->
+    <div class="panel machine">
+      <div class="phead"><span>◉ 麻醉工作站 · ANESTHESIA WORKSTATION</span><span class="tag">回路：紧闭式　|　钠石灰：正常</span></div>
+      <div class="pbody">
+        <div class="machine-grid">
+          <div class="vapor">
+            <div class="vapor-title">七氟烷 vaporizer</div>
+            <div class="dial">
+              <div class="needle" id="needle"></div>
+              <div class="dial-val" id="dialVal">0.0</div>
+            </div>
+            <div class="vapor-sub">吸入浓度 %（0 – 8）</div>
+            <div class="stepper">
+              <button id="sevoDown">−</button><button id="sevoUp">+</button>
+            </div>
+            <div class="vapor-sub" style="color:#7fd4e8">MAC 1.7% · 当前 <span id="macVal">0.0</span> MAC</div>
+          </div>
+          <div class="vent">
+            <div class="vent-top">
+              <span style="font-size:10px;color:var(--muted)">通气模式</span>
+              <div class="seg" id="modeSeg">
+                <button data-m="IPPV" class="on">IPPV</button><button data-m="SIMV">SIMV</button>
+                <button data-m="AVC">AVC</button><button data-m="SPONT">SPONT</button>
+              </div>
+              <div class="pres-wrap"><span class="pres-lab">气道压 Paw</span><canvas id="pCanvas"></canvas></div>
+            </div>
+            <div class="params">
+              <div class="param"><label>潮气量 VT</label><div class="pv"><span id="pVt">500</span><small> mL</small></div></div>
+              <div class="param"><label>呼吸频率 f</label><div class="pv"><span id="pRr">12</span><small> /min</small></div></div>
+              <div class="param"><label>PEEP</label><div class="pv"><span id="pPeep">5</span><small> cmH₂O</small></div></div>
+              <div class="param"><label>峰压 Ppeak</label><div class="pv"><span id="pPeak">14</span><small> cmH₂O</small></div></div>
+            </div>
+            <div class="sliders">
+              <div class="slider"><label>潮气量 VT <b id="lVt">500 mL</b></label><input id="sVt" type="range" min="300" max="800" step="10" value="500"></div>
+              <div class="slider"><label>频率 f <b id="lFr">12 /min</b></label><input id="sFr" type="range" min="6" max="24" step="1" value="12"></div>
+              <div class="slider"><label>PEEP <b id="lPeep">5 cmH₂O</b></label><input id="sPeep" type="range" min="0" max="12" step="1" value="5"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 给药 -->
+    <div class="panel drugs">
+      <div class="phead"><span>◉ 静脉给药 / 注射面板</span><span class="tag">点击「推注」给药　·　按体重 68 kg 计算</span></div>
+      <div class="pbody" style="padding:8px">
+        <div class="drug-grid" id="drugGrid"></div>
+        <div class="infusions">
+          <div class="slider"><label>丙泊酚持续输注 <b id="lPropInf">0 μg/kg/min</b></label><input id="sPropInf" type="range" min="0" max="200" step="10" value="0"></div>
+          <div class="slider"><label>瑞芬太尼持续输注 <b id="lRemiInf">0.00 μg/kg/min</b></label><input id="sRemiInf" type="range" min="0" max="50" step="1" value="0"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 右：评估 / 任务 / 日志 ================= -->
+  <div class="col">
+    <div class="panel depth">
+      <div class="phead"><span>◉ 麻醉深度监测</span><span class="tag">BIS / TOF</span></div>
+      <div class="pbody" style="padding:9px 11px">
+        <div class="bis-row">
+          <div class="big"><span id="bisVal">96</span><small> BIS</small></div>
+          <div class="bis-state" id="bisState">清醒</div>
+        </div>
+        <div class="bis-track">
+          <div style="width:40%;background:linear-gradient(90deg,#39d98a,#7fe0a0)"></div>
+          <div style="width:20%;background:linear-gradient(90deg,#7fe0a0,#ffd15c)"></div>
+          <div style="width:20%;background:linear-gradient(90deg,#ffd15c,#ff8b7a)"></div>
+          <div style="width:20%;background:linear-gradient(90deg,#ff8b7a,#ff5d70)"></div>
+        </div>
+        <div class="bis-mark"><i id="bisMark" style="left:92%"></i></div>
+        <div class="mini-grid">
+          <div class="mini">肌松 TOF<b id="tofVal">4 / 4</b></div>
+          <div class="mini">镇痛水平 NOL<b id="nolVal">12</b></div>
+          <div class="mini">MAP 平均动脉压<b id="mapVal">90 mmHg</b></div>
+          <div class="mini">呼气末 MAC<b id="etMac">0.00</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel assess">
+      <div class="phead"><span>◉ 考核标准（目标值 ±10%）</span><span class="tag" id="assessCnt">0 / 11 达标</span></div>
+      <div class="pbody" style="padding:6px 10px">
+        <div class="assess-note">数值进入「目标 ±10%」范围并稳定保持后自动判定达标；给药剂量超范围或报警会记为失误，持续失误将耗尽患者安全储备。</div>
+        <div id="assessList"></div>
+      </div>
+    </div>
+
+    <div class="panel tasks">
+      <div class="phead"><span>◉ 临床流程任务</span><span class="tag" id="taskCnt">0 / 6 完成</span></div>
+      <div class="pbody" style="padding:6px 11px" id="taskList"></div>
+    </div>
+
+    <div class="panel log">
+      <div class="phead"><span>◉ 事件记录 / 报警日志</span><span class="tag" id="logCnt">0 条</span></div>
+      <div class="pbody" style="padding:6px 11px"><div class="log-list" id="logList"></div></div>
+    </div>
+
+    <div class="panel score">
+      <div class="pbody" style="padding:8px 11px;display:flex;align-items:center;justify-content:space-between;width:100%">
+        <div style="font-size:11px;color:var(--muted)">操作评分<span class="errpill">失误 <b id="errVal">0</b> 次</span><br><span style="font-size:9px">失误过多 → 患者心跳骤停</span></div>
+        <div class="sc"><span id="scoreVal">100</span><small> / 100</small></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 手术单 -->
+<div class="overlay show" id="startOverlay">
+  <div class="sheet">
+    <div class="sheet-head"><h1>手 术 通 知 单</h1><p>SURGICAL REQUEST · 麻醉科临床技能考核</p></div>
+    <div class="sheet-grid">
+      <div><label>患者姓名</label><b>张 某</b></div>
+      <div><label>性别 / 年龄</label><b>男 / 45 岁</b></div>
+      <div><label>体重</label><b>68 kg</b></div>
+      <div><label>病区 / 床号</label><b>普外科 / 12-3</b></div>
+      <div><label>ASA 分级</label><b>Ⅱ 级</b></div>
+      <div><label>过敏史</label><b>否认药物过敏</b></div>
+      <div><label>拟行手术</label><b>腹腔镜胆囊切除术</b></div>
+      <div><label>麻醉方式</label><b>全身麻醉（气管插管）</b></div>
+      <div><label>手术间</label><b>OR-03</b></div>
+    </div>
+    <h3>术前诊断</h3>
+    <div style="font-size:12px">胆囊结石伴慢性胆囊炎。既往体健，无高血压、糖尿病史；无困难气道史，张口度 3.5 cm，Mallampati Ⅱ 级。</div>
+    <h3>术前生命体征</h3>
+    <table>
+      <tr><th>HR 心率</th><td>92 次/分</td><th>BP 血压</th><td>128 / 80 mmHg</td></tr>
+      <tr><th>SpO₂ 血氧</th><td>98 %（自然呼吸空气）</td><th>RR 呼吸</th><td>18 次/分</td></tr>
+      <tr><th>体温</th><td>36.6 ℃</td><th>术前禁食</th><td>禁食 8 h / 禁水 4 h，已满</td></tr>
+    </table>
+    <div class="sheet-note">请按照手术流程完成 5 个考点的处置。每个考点均有倒计时；处置正确则公布真实临床措施并进入下一环节，处置错误或患者死亡则考核结束并公布全部答案。右上角的「正确操作提示」可查看当前考点的通过方法。</div>
+    <button class="btn pri enter" id="enterOR">进入手术室 →</button>
+  </div>
+</div>
+
+<!-- 单考点反馈 -->
+<div class="overlay" id="feedbackOverlay">
+  <div class="result" id="fbCard">
+    <div class="ricon">✓</div>
+    <h2>处置正确 · 患者存活</h2>
+    <p id="fbText"></p>
+    <div class="fbanswer" id="fbAnswer"></div>
+    <div class="rbtns"><button class="btn pri" id="fbNext">进入下一环节 →</button></div>
+  </div>
+</div>
+
+<!-- 正确操作提示 -->
+<div class="overlay" id="hintOverlay">
+  <div class="result">
+    <div class="ricon" style="background:#4a3715;color:#ffe1a0;border-color:#d8a83c">?</div>
+    <h2 style="color:#ffe1a0">正确操作提示</h2>
+    <p id="hintTitle"></p>
+    <div class="fbanswer" id="hintText"></div>
+    <div class="rbtns"><button class="btn pri" id="hintClose">知道了，返回操作</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="result" id="resultCard">
+    <div class="ricon" id="rIcon">✓</div>
+    <h2 id="rTitle">考核通过</h2>
+    <p id="rSub"></p>
+    <div class="rstats" id="rStats"></div>
+    <div id="rAnswers"></div>
+    <div class="rbtns">
+      <button class="btn pri" id="rRestart">↺ 重新考核</button>
+      <button class="btn" id="rClose">查看界面</button>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span>系统状态：<b id="sysStat">SIMULATION RUNNING</b></span>
+  <span>呼吸回路：<b id="circuitStat">连接正常</b></span>
+  <span>人工气道：<b id="airwayStat">未建立</b></span>
+  <span>无操作时长：<b id="idleTxt">00:00</b></span>
+  <span class="right">训练模式 · 数据仅供教学演示，不作为临床依据</span>
+</div>
+
+<script>
+/* ========================= 状态 ========================= */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+const DRUGS = [
+  {k:'prop', n:'丙泊酚',   d:'标准 2 mg/kg', c:'#ffd15c', std:136, step:10,  unit:'mg', base:48, msg:'丙泊酚'},
+  {k:'fent', n:'芬太尼',   d:'标准 2 μg/kg', c:'#b08cff', std:136, step:10,  unit:'μg', base:38, msg:'芬太尼'},
+  {k:'roc',  n:'罗库溴铵', d:'标准 0.6 mg/kg', c:'#37d6e8', std:41, step:1,   unit:'mg', base:42, msg:'罗库溴铵'},
+  {k:'mid',  n:'咪达唑仑', d:'标准 0.05 mg/kg', c:'#ff9ac2', std:3,  step:1,   unit:'mg', base:22, msg:'咪达唑仑'},
+  {k:'remi', n:'瑞芬太尼', d:'标准 0.3 μg/kg', c:'#8ce8ff', std:20, step:5,   unit:'μg', base:14, msg:'瑞芬太尼'},
+  {k:'ephed',n:'麻黄碱',   d:'标准 0.15 mg/kg', c:'#ff8b7a', std:10, step:5,   unit:'mg', base:26, msg:'麻黄碱'},
+  {k:'atro', n:'阿托品',   d:'标准 0.01 mg/kg', c:'#7ce4b0', std:0.5,step:0.1, unit:'mg', base:20, msg:'阿托品'},
+  {k:'fluid',n:'乳酸林格', d:'容量复苏', c:'#9fb6cc', std:500, step:100, unit:'mL', base:30, msg:'快速补液'},
+];
+const doseText=(d,v)=>d.step<1?v.toFixed(1):String(Math.round(v));
+
+/* 考核项目：目标值 ±10% 判定；hold = 需稳定保持的秒数 */
+const ASSESS = [
+  {id:'d_prop', label:'丙泊酚诱导剂量', target:136, tol:.10, unit:'mg', digits:0, kind:'drug', key:'prop', hold:0},
+  {id:'d_fent', label:'芬太尼镇痛剂量', target:136, tol:.10, unit:'μg', digits:0, kind:'drug', key:'fent', hold:0},
+  {id:'d_roc',  label:'罗库溴铵肌松剂量', target:41, tol:.10, unit:'mg', digits:0, kind:'drug', key:'roc', hold:0},
+  {id:'sevo',   label:'七氟烷维持浓度', target:1.7, tol:.10, unit:'%', digits:1, kind:'live', get:()=>S.sevo, hold:4},
+  {id:'vt',     label:'潮气量 VT', target:500, tol:.10, unit:'mL', digits:0, kind:'live', get:()=>S.vt, hold:4},
+  {id:'f',      label:'呼吸频率 f', target:12, tol:.10, unit:'/min', digits:1, kind:'live', get:()=>S.f, hold:4},
+  {id:'peep',   label:'PEEP', target:5, tol:.10, unit:'cmH₂O', digits:1, kind:'live', get:()=>S.peep, hold:4},
+  {id:'bis',    label:'BIS 麻醉深度', target:50, tol:.10, unit:'', digits:0, kind:'live', get:()=>S.bis, hold:8},
+  {id:'co2',    label:'EtCO₂ 呼气末二氧化碳', target:40, tol:.10, unit:'mmHg', digits:0, kind:'live', get:()=>S.co2, hold:5},
+  {id:'map',    label:'MAP 平均动脉压', target:80, tol:.10, unit:'mmHg', digits:0, kind:'live', get:()=>S.map, hold:5},
+  {id:'airway', label:'人工气道建立 + 听诊', target:1, tol:0, unit:'', digits:0, kind:'flag', get:()=>(S.intubated&&S.ausc)?1:0, hold:0},
+];
+
+/* 考点闯关场景 */
+const near=(v,t,tol=.1)=>typeof v==='number' && v>=t*(1-tol) && v<=t*(1+tol);
+const zeroEff=()=>({prop:0,fent:0,roc:0,mid:0,remi:0,ephed:0,atro:0,fluid:0});
+const STAGES=[
+  {
+    short:'麻醉诱导', time:90,
+    question:'患者入室紧张，HR 92 次/分、BP 128/80 mmHg、RR 18、BIS 96。请在倒计时结束前完成麻醉诱导给药。',
+    apply(){
+      Object.assign(S,{hr:92,spo2:98,sys:128,dia:80,map:96,co2:38,rr:18,temp:36.6,bis:96,tof:4,nol:12,
+        sevo:0,vt:500,f:12,peep:5,mode:'IPPV',propInf:0,remiInf:0,scoped:false,intubated:false,ausc:false});
+      S.eff=zeroEff(); S.admin={}; S.alarms=new Set();
+    },
+    check(){return near(S.admin.prop,136)&&near(S.admin.fent,136)&&near(S.admin.roc,41)},
+    hint:'推注三种药：丙泊酚 136 mg（允许 122–150）、芬太尼 136 μg（122–150）、罗库溴铵 41 mg（37–45）。在给药卡片上用 −/+ 调好剂量后点「推注」。',
+    answer:'依次静脉推注丙泊酚 2 mg/kg（136 mg）→ 芬太尼 2 μg/kg（136 μg）→ 罗库溴铵 0.6 mg/kg（41 mg），观察意识消失与下颌松弛，随后评估气道。'
+  },
+  {
+    short:'气道管理', time:75,
+    question:'诱导完成后 SpO₂ 由 98% 降至 90%，面罩通气欠佳，BIS 45。此刻最关键的处置是什么？',
+    apply(){
+      Object.assign(S,{hr:72,spo2:90,map:84,sys:112,dia:70,bis:48,co2:44,rr:12,sevo:0});
+      S.eff={prop:48,fent:38,roc:42,mid:0,remi:0,ephed:0,atro:0,fluid:0};
+      S.scoped=false; S.intubated=false; S.ausc=false; S.alarms=new Set();
+    },
+    check(){return S.scoped&&S.intubated&&S.ausc},
+    hint:'依次点击术野视图下方的三个按钮：喉镜暴露 → 气管插管 → 听诊确认，三步都完成才算通过。',
+    answer:'喉镜暴露声门（Cormack-Lehane Ⅱ 级），ID 7.5 导管置入 22 cm，听诊双肺呼吸音对称，EtCO₂ 波形确认导管位置后妥善固定。'
+  },
+  {
+    short:'机械通气', time:100,
+    question:'插管完成、双肺呼吸音对称，但 EtCO₂ 升至 52 mmHg，呼吸机仍为 SPONT、VT 700 mL、f 8、PEEP 0。请设置通气参数。',
+    apply(){
+      Object.assign(S,{spo2:99,co2:52,hr:76,map:86,bis:48,vt:700,f:8,peep:0,mode:'SPONT',sevo:1.7});
+      S.scoped=true; S.intubated=true; S.ausc=true; S.alarms=new Set();
+    },
+    check(){return S.mode!=='SPONT'&&near(S.vt,500)&&near(S.f,12)&&near(S.peep,5)&&S.co2>=36&&S.co2<=44},
+    hint:'切到 IPPV；VT 调到 500 mL（450–550）、f 调到 12（10.8–13.2）、PEEP 调到 5（4.5–5.5）。等 EtCO₂ 落入 36–44 mmHg 再提交。',
+    answer:'设置 IPPV 模式，VT 8–10 mL/kg（约 500 mL），呼吸频率 12 次/分，PEEP 5 cmH₂O；维持 EtCO₂ 35–45 mmHg、气道峰压 < 30 cmH₂O。'
+  },
+  {
+    short:'麻醉维持', time:100,
+    question:'手术开始 20 分钟，患者 BIS 升至 72，存在体动和术中知晓风险。请调整麻醉维持方案。',
+    apply(){
+      Object.assign(S,{hr:80,spo2:99,map:86,co2:40,bis:72,sevo:0,propInf:0,remiInf:0});
+      S.eff={prop:8,fent:12,roc:6,mid:0,remi:0,ephed:0,atro:0,fluid:0};
+      S.scoped=true; S.intubated=true; S.ausc=true; S.alarms=new Set();
+    },
+    check(){return near(S.sevo,1.7)&&S.bis>=49.5&&S.bis<=60.5},
+    hint:'七氟烷挥发罐调到 1.7%（允许 1.53–1.87%），等待 BIS 降到 50–60 后再提交。可用右上角 5× 加速。',
+    answer:'七氟烷调至 1.7%（约 1.0 MAC），必要时复合瑞芬太尼 0.1–0.2 μg/kg/min；维持 BIS 40–60、MAP 65–95 mmHg，避免术中知晓与过度麻醉。'
+  },
+  {
+    short:'术中低血压', time:75,
+    question:'术野渗血增多，MAP 骤降至 58 mmHg、HR 55 次/分，BIS 48。请立即处理。',
+    apply(){
+      Object.assign(S,{hr:55,spo2:98,map:58,sys:86,dia:44,co2:40,bis:48,sevo:1.7});
+      S.eff={prop:8,fent:12,roc:4,mid:0,remi:0,ephed:0,atro:0,fluid:0};
+      S.scoped=true; S.intubated=true; S.ausc=true; S.alarms=new Set();
+    },
+    check(){return near(S.admin.ephed,10)&&S.map>=72&&S.map<=110},
+    hint:'把麻黄碱剂量调到 10 mg（9–11 mg）并推注，也可同时快速补液 500 mL；等 MAP 回到 72–110 mmHg 再提交。',
+    answer:'先减浅麻醉、加快输液，麻黄碱 10 mg 静脉推注；同时排查出血与迷走反射，必要时改用去氧肾上腺素，维持 MAP ≥ 65 mmHg。'
+  },
+];
+
+let S;
+function initState(){
+  S = {
+    t:0, running:false, speed:1,
+    quizMode:false, stageIdx:-1, stageTimeLeft:0, feedbackShown:false,
+    hr:78, spo2:98, sys:118, dia:76, map:90, co2:36, rr:14, temp:36.7,
+    bis:96, tof:4, nol:12, peak:14,
+    sevo:0, o2:6, air:4, vt:500, f:12, peep:5, mode:'IPPV',
+    eff:{prop:0,fent:0,roc:0,mid:0,remi:0,ephed:0,atro:0,fluid:0},
+    propInf:0, remiInf:0,
+    scoped:false, intubated:false, ausc:false,
+    cardiacPhase:0, respPhase:0,
+    wave:{ecg:[],pleth:[],co2:[],resp:[]},
+    hist:[], histAcc:0,
+    alarms:new Set(), log:[], score:100,
+    dose:{}, admin:{}, reserve:100, errors:0,
+    gameOver:false, passed:false, arrestCause:'',
+    itemState:{}, itemTimers:{}, critical:{spo2:0,map:0},
+    lastAction:0, warnedSurgery:false, warnedAirway:false,
+    tasks:[
+      {id:'monitor', label:'连接监护并完成评估', done:true},
+      {id:'induce',  label:'实施麻醉诱导', done:false},
+      {id:'scope',   label:'喉镜暴露声门', done:false},
+      {id:'tube',    label:'气管插管 + 听诊确认', done:false},
+      {id:'vent',    label:'设置机械通气参数', done:false},
+      {id:'maintain',label:'维持麻醉深度 BIS 40–60', done:false},
+    ],
+    maintainTimer:0,
+  };
+  DRUGS.forEach(d=>{ S.dose[d.k]=d.std; });
+  addLog('患者入室，已连接心电、血氧、无创血压监护', 'ok');
+  addLog('开放右上肢静脉通路，准备麻醉诱导', 'info');
+}
+
+/* ========================= 日志 ========================= */
+function fmt(t){
+  const m=Math.floor(t/60),s=Math.floor(t%60);
+  return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function addLog(msg,lv='info'){
+  S.log.unshift({t:fmt(S.t),msg,lv});
+  if(S.log.length>60) S.log.pop();
+  renderLog();
+}
+function renderLog(){
+  $('#logList').innerHTML = S.log.map(l=>`<div><time>${l.t}</time><span class="${l.lv}">${l.msg}</span></div>`).join('');
+  $('#logCnt').textContent = S.log.length+' 条';
+}
+function penalize(n,why){
+  S.score=clamp(S.score-n,0,100);
+  addLog(`评分 −${n}：${why}`,'bad');
+}
+
+/* ========================= 失误 / 死亡 / 考核 ========================= */
+function damage(n){
+  if(S.gameOver) return;
+  S.reserve=clamp(S.reserve-n,0,100);
+  if(S.reserve<=0){
+    const cause = S.t>=120 && !S.intubated ? '未建立人工气道导致呼吸衰竭'
+                : S.t>=45 && S.bis>70 ? '麻醉过浅、手术应激导致循环衰竭'
+                : '安全储备耗尽：反复操作失误或危象未纠正';
+    triggerArrest(cause);
+  }
+}
+function registerError(why){
+  if(S.gameOver||S.passed) return;
+  if(S.quizMode){ addLog('操作提醒：'+why,'warn'); return; }
+  S.errors++;
+  S.score=clamp(S.score-5,0,100);
+  damage(7);
+  addLog('操作失误：'+why,'bad');
+}
+function alarmHit(msg,severe){
+  if(S.gameOver||S.passed) return;
+  if(S.quizMode){ addLog('监护报警：'+msg,'warn'); return; }
+  S.errors++;
+  S.score=clamp(S.score-(severe?5:2),0,100);
+  damage(severe?8:4);
+  addLog((severe?'严重报警：':'报警：')+msg,'bad');
+}
+function triggerArrest(cause){
+  if(S.gameOver) return;
+  if(S.quizMode){ gameFail(cause); return; }
+  S.gameOver=true; S.running=false; S.arrestCause=cause;
+  S.hr=0; S.spo2=0; S.map=0; S.sys=0; S.dia=0; S.co2=0; S.bis=0;
+  addLog('⚠ 患者心跳骤停：'+cause,'bad');
+  $('#sysStat').textContent='PATIENT ARREST · 考核失败';
+  $('#alarmBar').classList.add('active');
+  $('#alarmTxt').textContent='⚠ 心跳骤停 · 监护显示直线 · 考核失败';
+  showResult(false);
+}
+function assessValue(it){
+  if(it.kind==='drug') return S.admin[it.key];
+  return it.get();
+}
+function inRange(it,v){
+  return v!==undefined && v!==null && v>=it.target*(1-it.tol) && v<=it.target*(1+it.tol);
+}
+function evalAssess(dt){
+  if(S.gameOver||S.passed) return;
+  ASSESS.forEach(it=>{
+    if(S.itemState[it.id]==='pass') return;
+    const v=assessValue(it);
+    if(v===undefined||v===null) return;
+    if(inRange(it,v)){
+      S.itemTimers[it.id]=(S.itemTimers[it.id]||0)+dt;
+      if(S.itemTimers[it.id]>=(it.hold||0)){
+        S.itemState[it.id]='pass';
+        addLog('考核达标：'+it.label+(it.unit?' '+Number(v).toFixed(it.digits)+' '+it.unit:''),'ok');
+        checkWin();
+      }
+    }else{
+      S.itemTimers[it.id]=0;
+    }
+  });
+}
+function checkWin(){
+  if(S.gameOver||S.passed||S.quizMode) return;
+  if(ASSESS.every(it=>S.itemState[it.id]==='pass')){
+    S.passed=true; S.running=false;
+    addLog('全部考核项达标，考核通过','ok');
+    $('#sysStat').textContent='EXAM PASSED';
+    showResult(true);
+  }
+}
+function showResult(ok){
+  const ov=$('#overlay'), card=$('#resultCard');
+  card.classList.toggle('fail',!ok);
+  $('#rIcon').textContent=ok?'✓':'✕';
+  $('#rTitle').textContent=ok?'考核通过':(S.quizMode?'考核失败 · 游戏结束':'考核失败 · 患者心跳骤停');
+  $('#rSub').textContent=ok
+    ? (S.quizMode?'你已完成全部 5 个考点的正确处置，患者安全度过围手术期。':'全部 11 项操作均已进入目标值 ±10% 范围，麻醉流程与生命体征维持达标。')
+    : (S.arrestCause+'。'+(S.quizMode?'下方公布全部考点正确答案。':'请在安全储备耗尽前纠正异常指标，并避免剂量错误与无效操作。'));
+  const ans=$('#rAnswers');
+  if(!ok && S.quizMode){
+    ans.style.display='block';
+    ans.innerHTML='<div class="atitle">全部考点正确答案</div>'+STAGES.map((s,i)=>
+      `<div class="arow"><b>${i+1}. ${s.short}</b>${s.answer}</div>`).join('');
+  } else { ans.style.display='none'; ans.innerHTML=''; }
+  const passed=ASSESS.filter(it=>S.itemState[it.id]==='pass').length;
+  $('#rStats').innerHTML=`
+    <div><label>考核用时</label><b>${fmt(S.t)}</b></div>
+    <div><label>达标项目</label><b>${passed} / ${ASSESS.length}</b></div>
+    <div><label>失误次数</label><b>${S.errors}</b></div>
+    <div><label>操作评分</label><b>${S.score}</b></div>
+    <div><label>安全储备</label><b>${Math.round(S.reserve)}%</b></div>
+    <div><label>最终结果</label><b style="color:${ok?'#7ce4b0':'#ff9eab'}">${ok?'PASS':'FAIL'}</b></div>`;
+  ov.classList.add('show');
+}
+/* ========================= 考点闯关控制 ========================= */
+function startGame(){
+  prepareCase();
+  S.quizMode=true; S.running=true;
+  $('#startOverlay').classList.remove('show');
+  document.body.classList.add('quiz');
+  $('#sysStat').textContent='EXAM IN PROGRESS';
+  addLog('患者入室，进入第 1 考点','ok');
+  startStage(0);
+}
+function startStage(i){
+  S.stageIdx=i; S.feedbackShown=false;
+  const st=STAGES[i];
+  st.apply();
+  syncControls();
+  S.stageTimeLeft=st.time;
+  $('#qTitle').textContent=`考点 ${i+1} / ${STAGES.length} · ${st.short}`;
+  $('#qText').textContent=st.question;
+  $('#qSubmit').textContent='提交当前处置';
+  $('#feedbackOverlay').classList.remove('show');
+  addLog('进入考点：'+st.short,'info');
+  renderQuiz();
+}
+function renderQuiz(){
+  if(!S.quizMode||S.stageIdx<0) return;
+  const t=Math.max(0,S.stageTimeLeft);
+  $('#qTime').textContent=fmt(t);
+  $('#qTime').style.color=t<=15?'#ff8b98':(t<=30?'#ffd15c':'#7fe4c0');
+  $('#qProgress').style.width=((S.stageIdx)/STAGES.length*100)+'%';
+}
+function submitAnswer(){
+  if(!S.quizMode||S.gameOver||S.passed||S.feedbackShown||S.stageIdx<0) return;
+  const st=STAGES[S.stageIdx];
+  S.lastAction=S.t;
+  if(st.check()) stageWin();
+  else gameFail('处置不符合当前考点要求：'+st.short);
+}
+function stageWin(){
+  S.feedbackShown=true; S.running=false;
+  const st=STAGES[S.stageIdx];
+  addLog('处置正确，患者情况稳定：'+st.short,'ok');
+  $('#fbText').textContent='你对「'+st.short+'」的处置正确，患者生命体征稳定，可以继续手术。';
+  $('#fbAnswer').innerHTML='<div class="atitle">真实临床处置</div><div>'+st.answer+'</div>';
+  const last=S.stageIdx===STAGES.length-1;
+  $('#fbNext').textContent=last?'完成考核 →':'进入下一环节 →';
+  $('#feedbackOverlay').classList.add('show');
+}
+function nextStage(){
+  $('#feedbackOverlay').classList.remove('show');
+  if(S.stageIdx===STAGES.length-1){ gameWin(); return; }
+  startStage(S.stageIdx+1);
+}
+function gameWin(){
+  S.passed=true; S.running=false;
+  $('#sysStat').textContent='EXAM PASSED';
+  showResult(true);
+}
+function gameFail(cause){
+  if(S.gameOver||S.passed) return;
+  S.gameOver=true; S.running=false; S.arrestCause=cause;
+  S.hr=0; S.spo2=0; S.map=0; S.sys=0; S.dia=0; S.co2=0; S.bis=0;
+  addLog('考核失败：'+cause,'bad');
+  $('#sysStat').textContent='EXAM FAILED';
+  $('#alarmBar').classList.add('active');
+  $('#alarmTxt').textContent='⚠ 考核失败 · '+cause;
+  showResult(false);
+}
+
+function renderAssess(){
+  const passed=ASSESS.filter(it=>S.itemState[it.id]==='pass').length;
+  $('#assessCnt').textContent=`${passed} / ${ASSESS.length} 达标`;
+  $('#assessList').innerHTML=ASSESS.map(it=>{
+    const v=assessValue(it);
+    const st=S.itemState[it.id]==='pass'?'pass':(v===undefined||v===null?'wait':'run');
+    const val=st==='wait'?'未执行':Number(v).toFixed(it.digits)+(it.unit?' '+it.unit:'');
+    const lo=it.target*(1-it.tol), hi=it.target*(1+it.tol);
+    const range=it.tol?`${Number(lo).toFixed(it.digits)}–${Number(hi).toFixed(it.digits)}`:'完成';
+    let tag=st==='pass'?'✓ 达标':(st==='wait'?'待操作':'未达标');
+    if(st==='run' && (S.itemTimers[it.id]||0)>0) tag=`判定中 ${(S.itemTimers[it.id]).toFixed(0)}s`;
+    return `<div class="aitem ${st}">
+      <div class="an">${it.label}</div>
+      <div class="ar">目标 ${Number(it.target).toFixed(it.digits)}${it.unit?' '+it.unit:''} · ±10% → <b>${range}${it.unit?' '+it.unit:''}</b></div>
+      <div class="av"><span>实测 <b>${val}</b></span><span>${tag}</span></div></div>`;
+  }).join('');
+}
+
+/* ========================= 给药面板 ========================= */
+function renderDrugs(){
+  $('#drugGrid').innerHTML = DRUGS.map(d=>`
+    <div class="drug" data-k="${d.k}" style="--c:${d.c}">
+      <div class="bar"></div>
+      <div class="nm">${d.n}</div>
+      <div class="ds">${d.d}</div>
+      <div class="dose">
+        <button class="dminus" title="减少剂量">−</button>
+        <span id="dose_${d.k}">${doseText(d,S.dose[d.k])} ${d.unit}</span>
+        <button class="dplus" title="增加剂量">+</button>
+      </div>
+      <button class="go">推注 ▶</button>
+    </div>`).join('');
+  document.querySelectorAll('.drug').forEach(card=>{
+    const k=card.dataset.k, d=DRUGS.find(x=>x.k===k);
+    const set=(delta)=>{
+      S.dose[k]=clamp(Math.round((S.dose[k]+delta*d.step)*100)/100,0,d.std*2.5);
+      $('#dose_'+k).textContent=doseText(d,S.dose[k])+' '+d.unit;
+    };
+    card.querySelector('.dminus').onclick=()=>set(-1);
+    card.querySelector('.dplus').onclick=()=>set(1);
+    card.querySelector('.go').onclick=()=>{
+      giveDrug(k);
+      card.classList.add('flash');
+      setTimeout(()=>card.classList.remove('flash'),380);
+    };
+  });
+}
+function giveDrug(k){
+  if(S.gameOver||S.passed) return;
+  const d=DRUGS.find(x=>x.k===k);
+  const dose=S.dose[k], f=dose/d.std, e=S.eff;
+  if(k==='prop'){ e.prop+=d.base*f; S.bis-=14*f; S.map-=8*f; S.hr-=5*f; complete('induce'); }
+  if(k==='fent'){ e.fent+=d.base*f; S.hr-=8*f; S.bis-=5*f; }
+  if(k==='roc'){ e.roc+=d.base*f; S.nol=Math.max(0,S.nol-2*f); }
+  if(k==='mid'){ e.mid+=d.base*f; S.bis-=7*f; }
+  if(k==='remi'){ e.remi+=d.base*f; S.hr-=4*f; S.bis-=3*f; }
+  if(k==='ephed'){ e.ephed+=d.base*f; S.map+=11*f; S.hr+=10*f; }
+  if(k==='atro'){ e.atro+=d.base*f; S.hr+=18*f; }
+  if(k==='fluid'){ e.fluid+=d.base*f; S.map+=5*f; }
+  S.admin[k]=dose;
+  addLog(d.msg+' '+doseText(d,dose)+' '+d.unit+' 静脉给予','info');
+  const target=ASSESS.find(it=>it.kind==='drug' && it.key===k);
+  if(target && !inRange(target,dose)){
+    registerError(`剂量偏差：${target.label} ${doseText(d,dose)}${d.unit}（标准 ${target.target}${d.unit} ±10%）`);
+  }
+}
+
+/* ========================= 任务 ========================= */
+function complete(id){
+  const t=S.tasks.find(x=>x.id===id);
+  if(!t || t.done) return;
+  t.done=true; addLog('任务完成：'+t.label,'ok'); renderTasks();
+}
+function renderTasks(){
+  const done=S.tasks.filter(t=>t.done).length;
+  $('#taskCnt').textContent=`${done} / ${S.tasks.length} 完成`;
+  $('#taskList').innerHTML=S.tasks.map(t=>{
+    const active=!t.done && (t.id==='induce'||S.tasks.findIndex(x=>x.id===t.id)===done);
+    return `<div class="task ${t.done?'done':(active?'active':'')}"><span class="ck">${t.done?'✓':''}</span><span>${t.label}</span></div>`;
+  }).join('');
+}
+
+/* ========================= 生理模型 ========================= */
+function step(dt){
+  S.t+=dt;
+  if(S.quizMode && !S.gameOver && !S.passed && !S.feedbackShown){
+    S.stageTimeLeft-=dt;
+    if(S.stageTimeLeft<=0){
+      gameFail('答题超时：未在规定时间内完成「'+STAGES[S.stageIdx].short+'」');
+      return;
+    }
+  }
+  S.cardiacPhase=(S.cardiacPhase+dt*S.hr/60)%1;
+  S.respPhase=(S.respPhase+dt*S.rr/60)%1;
+
+  const e=S.eff;
+  for(const k in e) e[k]*=Math.exp(-dt/(k==='remi'?95:k==='prop'?110:k==='ephed'?150:420));
+
+  // BIS 目标：吸入 + 静脉镇静 + 镇痛协同（饱和模型，避免叠加造成假性深麻醉）
+  const depth = S.sevo*23 + e.prop*0.85 + e.mid*0.7 + e.remi*0.18 + e.fent*0.10 + S.propInf*0.12;
+  const targetBis = clamp(96 - 60*(1-Math.exp(-depth/40)), 22, 98);
+  S.bis += (targetBis-S.bis)*Math.min(1,dt/14);
+
+  // 肌松恢复
+  if(e.roc>2) S.tof = clamp(4-e.roc/11,0,4);
+  else S.tof = clamp(S.tof+dt*0.035,0,4);
+
+  // 镇痛评分
+  const nolTarget=clamp(70 - e.fent*0.7 - e.remi*0.9 - S.remiInf*0.7 - S.sevo*4, 3, 90);
+  S.nol += (nolTarget-S.nol)*Math.min(1,dt/18);
+
+  // 通气对 EtCO2 的影响
+  const minuteV = S.vt*S.f/1000;
+  let co2Target = 40*(6.0/Math.max(2.5,minuteV))**0.65;
+  if(S.mode==='SPONT') co2Target+=6;
+  if(!S.intubated && S.t>150) co2Target+=5;
+  S.co2 += (clamp(co2Target,18,70)-S.co2)*Math.min(1,dt/22);
+  S.rr = S.mode==='SPONT' ? clamp(14-e.prop*0.12+S.co2*0.05,4,28) : S.f;
+  S.peak = clamp(9 + S.vt/110 + S.peep*0.5 + (S.co2-36)*0.06, 8, 38);
+
+  // 循环
+  let hrT = 78 - e.fent*0.16 - e.remi*0.20 - S.remiInf*0.05 - e.prop*0.03 - S.sevo*1.8
+            + e.atro*0.75 + e.ephed*0.4 + e.fluid*0.05;
+  if(S.bis<28) hrT-=7;
+  if(S.spo2<92) hrT+=10;
+  if(S.t>=45 && S.bis>70) hrT+=16;   // 切皮后麻醉过浅 → 交感应激
+  S.hr += (clamp(hrT,35,170)-S.hr)*Math.min(1,dt/12);
+
+  let mapT = 90 - e.prop*0.14 - S.sevo*3.4 - e.fent*0.05 - S.propInf*0.02
+             + e.ephed*0.75 + e.fluid*0.25 + e.atro*0.1;
+  if(S.bis<25) mapT-=10;
+  if(S.spo2<92) mapT-=6;
+  if(S.t>=45 && S.bis>70) mapT+=14;  // 手术刺激下血压升高
+  S.map += (clamp(mapT,35,150)-S.map)*Math.min(1,dt/14);
+  S.sys=S.map+28; S.dia=S.map-14;
+
+  // 氧合：未建立气道 + 诱导后通气不足则下降
+  let spo2T=98;
+  if(!S.intubated && e.prop>18) spo2T = 98 - clamp((e.prop-18)*0.55,0,7) - (S.t>180?6:0);
+  if(S.co2>50) spo2T-=3;
+  if(!S.intubated && S.t>=120) spo2T -= clamp((S.t-120)/6,0,32); // 无人工气道 → 进行性缺氧
+  if(S.intubated) spo2T=99;
+  S.spo2 += (clamp(spo2T,60,100)-S.spo2)*Math.min(1,dt/12);
+  S.temp += (36.7-S.temp)*Math.min(1,dt/300);
+
+  // 危象持续 → 消耗安全储备；极端情况直接心跳骤停
+  let danger=0;
+  if(S.spo2<90) danger += S.spo2<80?2.2:1.0;
+  if(S.map<55) danger += S.map<45?2.5:1.2;
+  if(S.hr<45||S.hr>145) danger += 1.0;
+  if(S.co2>55) danger += 0.8;
+  if(S.bis<12 && e.prop>10) danger += 0.6;
+  if(S.t>=45 && S.bis>70) danger += 0.8;              // 手术已开始但麻醉过浅
+  if(S.t>=120 && !S.intubated) danger += 1.1;         // 无有效通气支持
+  if(danger>0) damage(danger*dt);
+
+  if(S.t>=45 && !S.warnedSurgery){
+    S.warnedSurgery=true;
+    if(S.bis>70) addLog('手术切皮开始：麻醉深度不足，患者出现应激反应','bad');
+  }
+  if(S.t>=120 && !S.warnedAirway){
+    S.warnedAirway=true;
+    if(!S.intubated) addLog('通气支持缺失：患者氧合开始进行性恶化','bad');
+  }
+  S.critical.spo2 = S.spo2<70 ? S.critical.spo2+dt : Math.max(0,S.critical.spo2-dt*2);
+  S.critical.map  = S.map<45  ? S.critical.map+dt  : Math.max(0,S.critical.map-dt*2);
+  if(S.critical.spo2>12) triggerArrest('严重低氧血症持续 12 秒未纠正');
+  if(S.critical.map>15) triggerArrest('严重低血压导致循环衰竭');
+  if(S.gameOver) return;
+
+  // 考核项判定
+  evalAssess(dt);
+  if(S.passed) return;
+
+  // 任务自动判定
+  if(e.prop>30) complete('induce');
+  if(S.intubated) complete('tube');
+  if(S.mode!=='SPONT' && S.vt>=400 && S.f>=8) complete('vent');
+  if(S.bis>=40 && S.bis<=60){ S.maintainTimer+=dt; if(S.maintainTimer>8) complete('maintain'); }
+  else S.maintainTimer=0;
+
+  checkAlarms();
+  updateWaves(dt);
+
+  S.histAcc+=dt;
+  if(S.histAcc>=1){
+    S.histAcc=0;
+    S.hist.push({map:S.map,hr:S.hr,bis:S.bis});
+    if(S.hist.length>120) S.hist.shift();
+  }
+}
+
+/* ========================= 报警 ========================= */
+function checkAlarms(){
+  const a=[];
+  const add=(code,msg,severe)=>a.push({code,msg,severe});
+  if(S.hr<50)  add('HR_LOW','心动过缓 HR '+Math.round(S.hr),true);
+  if(S.hr>120) add('HR_HIGH','心动过速 HR '+Math.round(S.hr),false);
+  if(S.spo2<94)add('SPO2_LOW','血氧饱和度下降 SpO₂ '+Math.round(S.spo2)+'%',S.spo2<90);
+  if(S.map<65) add('MAP_LOW','低血压 MAP '+Math.round(S.map)+' mmHg',S.map<55);
+  if(S.map>110)add('MAP_HIGH','高血压 MAP '+Math.round(S.map)+' mmHg',false);
+  if(S.co2<30) add('CO2_LOW','EtCO₂ 过低 '+Math.round(S.co2)+' mmHg',false);
+  if(S.co2>48) add('CO2_HIGH','EtCO₂ 过高 '+Math.round(S.co2)+' mmHg',S.co2>55);
+  if(S.bis<38) add('BIS_LOW','麻醉过深 BIS '+Math.round(S.bis),S.bis<25);
+  if(S.bis>75 && S.eff.prop>20) add('BIS_HIGH','麻醉偏浅 BIS '+Math.round(S.bis),false);
+  if(S.peak>32)add('PEAK_HIGH','气道压过高 '+Math.round(S.peak)+' cmH₂O',true);
+  if(S.t>=45 && S.bis>70) add('SURGERY_LIGHT','麻醉过浅 · 手术应激反应',S.t>=90);
+  if(S.t>=120 && !S.intubated) add('NO_AIRWAY','未建立人工气道 · 通气无效',true);
+  const now=new Set(a.map(x=>x.code));
+  a.forEach(x=>{ if(!S.alarms.has(x.code)) alarmHit(x.msg,x.severe); });
+  S.alarms=now;
+  const bar=$('#alarmBar'), txt=$('#alarmTxt');
+  if(a.length){ bar.classList.add('active'); txt.textContent='⚠ '+a.slice(0,2).map(x=>x.msg).join('　|　')+(a.length>2?`　+${a.length-2}`:''); }
+  else { bar.classList.remove('active'); txt.textContent='生命体征平稳 · 无活动性报警'; }
+}
+
+/* ========================= 波形绘制 ========================= */
+function resizeCanvas(cv){
+  const dpr=window.devicePixelRatio||1;
+  const r=cv.getBoundingClientRect();
+  cv.width=Math.max(1,Math.round(r.width*dpr)); cv.height=Math.max(1,Math.round(r.height*dpr));
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {w:r.width,h:r.height,ctx,dpr};
+}
+function gauss(x,mu,sg){ return Math.exp(-((x-mu)**2)/(2*sg*sg)); }
+function ecgVal(u){
+  return 0.10*gauss(u,.16,.028) - 0.13*gauss(u,.29,.012) + 1.05*gauss(u,.315,.0105)
+       - 0.26*gauss(u,.345,.016) + 0.26*gauss(u,.52,.052);
+}
+function plethVal(u){
+  return 0.85*gauss(u,.27,.10) + 0.32*gauss(u,.53,.075) - 0.05;
+}
+function co2Val(u){
+  if(u<.12) return 0;
+  if(u<.23) return (u-.12)/.11;
+  if(u<.66) return 0.88+(u-.23)/.43*0.12;
+  if(u<.77) return 1-(u-.66)/.11;
+  return 0;
+}
+function respVal(u){ return Math.sin(u*2*Math.PI); }
+
+function updateWaves(dt){
+  // 按 60fps 采样一次（与绘制同步）
+  const w=S.wave;
+  w.ecg.push(ecgVal(S.cardiacPhase)+(Math.random()-.5)*.012);
+  w.pleth.push(plethVal((S.cardiacPhase+.86)%1)*(0.35+S.spo2/100*0.65)+(Math.random()-.5)*.012);
+  w.co2.push(co2Val(S.respPhase)*(S.co2/40)+(Math.random()-.5)*.008);
+  w.resp.push(respVal(S.respPhase)*0.85+(Math.random()-.5)*.02);
+  for(const k in w) if(w[k].length>500) w[k].shift();
+}
+const waveCfg=[
+  {id:'#wEcg', key:'ecg', color:'#3ce57b', base:.68, amp:.52},
+  {id:'#wPleth',key:'pleth',color:'#34d9f2', base:.72, amp:.55},
+  {id:'#wCo2',  key:'co2', color:'#ffd15c', base:.82, amp:.62},
+  {id:'#wResp', key:'resp',color:'#e6edf7', base:.50, amp:.34},
+];
+let waveSizes=[];
+function drawWaves(){
+  waveCfg.forEach((c,i)=>{
+    const o=waveSizes[i]; if(!o) return;
+    const {w,h,ctx}=o;
+    ctx.clearRect(0,0,w,h);
+    // 网格
+    ctx.strokeStyle='#0e2231'; ctx.lineWidth=1;
+    ctx.beginPath();
+    for(let x=0;x<w;x+=22){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+    for(let y=0;y<h;y+=22){ctx.moveTo(0,y);ctx.lineTo(w,y);}
+    ctx.stroke();
+    ctx.strokeStyle='#153345'; ctx.beginPath();
+    for(let x=0;x<w;x+=110){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+    for(let y=0;y<h;y+=110){ctx.moveTo(0,y);ctx.lineTo(w,y);}
+    ctx.stroke();
+    // 波形
+    const arr=S.wave[c.key]; if(arr.length<2) return;
+    ctx.beginPath(); ctx.strokeStyle=c.color; ctx.lineWidth=1.7;
+    ctx.shadowColor=c.color; ctx.shadowBlur=6;
+    const step=2;
+    for(let i=0;i<arr.length;i++){
+      const x=w-(arr.length-1-i)*step;
+      const y=h*c.base - arr[i]*h*c.amp;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke(); ctx.shadowBlur=0;
+    // 前沿光点
+    const last=arr[arr.length-1], ly=h*c.base-last*h*c.amp;
+    ctx.fillStyle=c.color; ctx.beginPath(); ctx.arc(w-1,ly,2.5,0,7); ctx.fill();
+  });
+  // 气道压小窗
+  drawPressure();
+}
+function drawPressure(){
+  const o=pressureSize; if(!o) return;
+  const {w,h,ctx}=o; ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='#123040';ctx.beginPath();
+  for(let x=0;x<w;x+=18){ctx.moveTo(x,0);ctx.lineTo(x,h)}ctx.stroke();
+  ctx.beginPath(); ctx.strokeStyle='#79e6c4'; ctx.lineWidth=1.4; ctx.shadowColor='#79e6c4'; ctx.shadowBlur=4;
+  const arr=S.wave.co2;
+  for(let i=0;i<arr.length;i++){
+    const u=(i/70+S.respPhase)%1;
+    let p;
+    if(S.mode==='SPONT') p=-6*respVal(u);
+    else if(u<.13) p=(u/.13)*(S.peak-S.peep)-S.peep;
+    else if(u<.72) p=(S.peak-S.peep)*(0.82+0.18*Math.sin((u-.13)*4))-S.peep;
+    else p=(1-(u-.72)/.28)*(S.peak-S.peep)-S.peep;
+    const x=w-(arr.length-1-i)*2, y=h*.72-(p/40)*h*.6;
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.stroke();ctx.shadowBlur=0;
+}
+let pressureSize=null, trendSize=null;
+function drawTrend(){
+  if(!trendSize) return;
+  const {w,h,ctx}=trendSize; ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='#13263a';ctx.lineWidth=1;ctx.beginPath();
+  for(let y=0;y<h;y+=22){ctx.moveTo(0,y);ctx.lineTo(w,y)}ctx.stroke();
+  const sets=[{k:'map',c:'#ff8fa3',min:40,max:130},{k:'hr',c:'#3ce57b',min:35,max:150},{k:'bis',c:'#37d6e8',min:0,max:100}];
+  sets.forEach(s=>{
+    const d=S.hist; if(d.length<2)return;
+    ctx.beginPath();ctx.strokeStyle=s.c;ctx.lineWidth=1.5;
+    d.forEach((p,i)=>{
+      const x=i/119*w, y=h-(clamp(p[s.k],s.min,s.max)-s.min)/(s.max-s.min)*h;
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  });
+}
+
+/* ========================= 界面刷新 ========================= */
+function render(){
+  $('#clock').textContent=fmt(S.t);
+  $('#vHr').textContent=Math.round(S.hr);
+  $('#vSpo2').textContent=Math.round(S.spo2);
+  $('#vNibp').textContent=Math.round(S.sys)+'/'+Math.round(S.dia);
+  $('#vCo2').textContent=Math.round(S.co2);
+  $('#vRr').textContent=Math.round(S.rr);
+  $('#vTemp').textContent=S.temp.toFixed(1);
+  $('#bisVal').textContent=Math.round(S.bis);
+  $('#bisMark').style.left=clamp(S.bis,0,100)+'%';
+  const st=S.bis<20?'极深麻醉':S.bis<40?'深麻醉':S.bis<60?'麻醉适中 · 手术期':S.bis<80?'浅麻醉':'清醒';
+  $('#bisState').textContent=st;
+  $('#bisState').style.color=S.bis<30||S.bis>75?'#ffb3bd':'#79e6bb';
+  $('#tofVal').textContent=S.tof.toFixed(1)+' / 4';
+  $('#nolVal').textContent=Math.round(S.nol);
+  $('#mapVal').textContent=Math.round(S.map)+' mmHg';
+  $('#etMac').textContent=(S.sevo/1.7).toFixed(2);
+  $('#scoreVal').textContent=S.score;
+  $('#pVt').textContent=S.vt; $('#pRr').textContent=S.f;
+  $('#pPeep').textContent=S.peep; $('#pPeak').textContent=Math.round(S.peak);
+  $('#needle').style.transform=`translate(-50%,-100%) rotate(${-135+S.sevo/8*270}deg)`;
+  $('#dialVal').textContent=S.sevo.toFixed(1);
+  $('#macVal').textContent=(S.sevo/1.7).toFixed(2);
+  $('#airwayTag').textContent = S.intubated?'气管导管 ID 7.5 · 机械通气':(S.scoped?'声门已暴露 · 待插管':'自主呼吸 · 未建立人工气道');
+  $('#btnScope').classList.toggle('done',S.scoped);
+  $('#btnIntubate').disabled=!S.scoped||S.intubated;
+  $('#btnIntubate').classList.toggle('done',S.intubated);
+  $('#btnAusc').disabled=!S.intubated||S.ausc;
+  $('#btnAusc').classList.toggle('done',S.ausc);
+  $('#airwayStat').textContent=S.intubated?'气管插管已建立':'未建立';
+  $('#ettInLary').setAttribute('opacity',S.intubated?'1':'0');
+  $('#glottis').setAttribute('stroke',S.scoped?'#fff6a0':'#ffd9df');
+  $('#tubePath').setAttribute('opacity',S.intubated?'.9':'.25');
+  $('#tubePath').setAttribute('stroke',S.intubated?'#ffffff':'#d9e9f5');
+  const phase=S.t<40?'入室准备':S.t<90?'麻醉诱导':S.t<160?'气道管理':S.t<540?'术中维持':'复苏拔管';
+  $('#phaseTxt').textContent=phase;
+  $('#circuitStat').textContent=S.mode==='SPONT'?'自主呼吸':'机械通气 '+S.mode;
+  $('#reserveFill').style.width=S.reserve+'%';
+  $('#reserveTxt').textContent=Math.round(S.reserve)+'%';
+  const rb=$('#reserveBox');
+  rb.classList.toggle('warn',S.reserve<60 && S.reserve>=30);
+  rb.classList.toggle('crit',S.reserve<30);
+  $('#errVal').textContent=S.errors;
+  const idle=Math.max(0,S.t-S.lastAction);
+  const idleEl=$('#idleTxt');
+  idleEl.textContent=fmt(idle);
+  idleEl.style.color=(idle>60 && (S.bis>70||!S.intubated))?'#ff8b98':'#63c8d8';
+  if(S.quizMode) renderQuiz();
+  renderAssess();
+}
+function setSevo(v){
+  if(S.gameOver||S.passed) return;
+  const nv=clamp(Math.round(v*10)/10,0,8);
+  if(nv!==S.sevo){ S.sevo=nv; if(nv>0) addLog('七氟烷挥发罐调至 '+nv.toFixed(1)+'%','info'); }
+}
+
+/* ========================= 重置 ========================= */
+function syncControls(){
+  $('#sVt').value=S.vt; $('#sFr').value=S.f; $('#sPeep').value=S.peep;
+  $('#sPropInf').value=S.propInf; $('#sRemiInf').value=Math.round(S.remiInf*100);
+  $('#lVt').textContent=S.vt+' mL'; $('#lFr').textContent=S.f+' /min';
+  $('#lPeep').textContent=S.peep+' cmH₂O';
+  $('#lPropInf').textContent=S.propInf+' μg/kg/min';
+  $('#lRemiInf').textContent=S.remiInf.toFixed(2)+' μg/kg/min';
+  document.querySelectorAll('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.m===S.mode));
+}
+function prepareCase(){
+  initState();
+  syncControls();
+  document.querySelectorAll('.speed button').forEach(x=>x.classList.toggle('on',x.dataset.sp==='1'));
+  ['#overlay','#feedbackOverlay','#hintOverlay'].forEach(id=>$(id).classList.remove('show'));
+  $('#sysStat').textContent='SIMULATION RUNNING';
+  $('#pauseBtn').textContent='⏸ 暂停';
+  renderDrugs(); renderTasks(); renderAssess(); render();
+}
+function resetCase(){
+  prepareCase();
+  document.body.classList.remove('quiz');
+  $('#startOverlay').classList.add('show');
+  $('#pauseBtn').textContent='⏸ 暂停';
+  addLog('已重置，返回手术通知单','ok');
+}
+
+/* ========================= 交互绑定 ========================= */
+function bind(){
+  document.addEventListener('click',()=>{ S.lastAction=S.t; });
+  document.addEventListener('input',()=>{ S.lastAction=S.t; });
+  document.querySelectorAll('.speed button').forEach(b=>b.onclick=()=>{
+    if(S.gameOver||S.passed) return;
+    document.querySelectorAll('.speed button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); S.speed=+b.dataset.sp;
+  });
+  $('#pauseBtn').onclick=()=>{
+    if(S.gameOver||S.passed) return;
+    S.running=!S.running;
+    $('#pauseBtn').textContent=S.running?'⏸ 暂停':'▶ 继续';
+    $('#sysStat').textContent=S.running?'SIMULATION RUNNING':'SIMULATION PAUSED';
+  };
+  $('#resetBtn').onclick=resetCase;
+  $('#rRestart').onclick=resetCase;
+  $('#rClose').onclick=()=>$('#overlay').classList.remove('show');
+  $('#enterOR').onclick=startGame;
+  $('#qSubmit').onclick=submitAnswer;
+  $('#fbNext').onclick=nextStage;
+  $('#hintClose').onclick=()=>$('#hintOverlay').classList.remove('show');
+  $('#hintBtn').onclick=()=>{
+    if(!S.quizMode||S.gameOver||S.passed||S.stageIdx<0){
+      $('#hintTitle').textContent='请先点击「进入手术室」开始考核。';
+      $('#hintText').innerHTML='';
+    }else{
+      const st=STAGES[S.stageIdx];
+      $('#hintTitle').textContent=`考点 ${S.stageIdx+1} / ${STAGES.length} · ${st.short}`;
+      $('#hintText').innerHTML='<div class="atitle">通过方法</div><div>'+st.hint+'</div><div class="atitle">真实临床处置</div><div>'+st.answer+'</div>';
+      addLog('使用了正确操作提示','warn');
+    }
+    $('#hintOverlay').classList.add('show');
+  };
+  $('#sevoUp').onclick=()=>setSevo(S.sevo+0.2);
+  $('#sevoDown').onclick=()=>setSevo(S.sevo-0.2);
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{
+    if(S.gameOver||S.passed) return;
+    document.querySelectorAll('#modeSeg button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); S.mode=b.dataset.m; addLog('通气模式切换为 '+S.mode,'info');
+  });
+  const link=(id,lab,fn,fmtv)=>{
+    $(id).oninput=()=>{
+      const v=+$(id).value;
+      if(S.gameOver||S.passed){ $(id).value=({sVt:500,sFr:12,sPeep:5,sPropInf:0,sRemiInf:0})[id.slice(1)]; return; }
+      fn(v); $(lab).textContent=fmtv(v);
+    };
+  };
+  link('#sVt','#lVt',v=>S.vt=v,v=>v+' mL');
+  link('#sFr','#lFr',v=>S.f=v,v=>v+' /min');
+  link('#sPeep','#lPeep',v=>S.peep=v,v=>v+' cmH₂O');
+  link('#sPropInf','#lPropInf',v=>S.propInf=v,v=>v+' μg/kg/min');
+  link('#sRemiInf','#lRemiInf',v=>S.remiInf=v/100,v=>(v/100).toFixed(2)+' μg/kg/min');
+
+  $('#btnScope').onclick=()=>{
+    if(S.gameOver||S.passed||S.scoped)return;
+    S.scoped=true; complete('scope');
+    addLog('喉镜暴露：会厌可见，声门敞开（Cormack-Lehane Ⅱ级）','ok');
+  };
+  $('#btnIntubate').onclick=()=>{
+    if(S.gameOver||S.passed||!S.scoped||S.intubated)return;
+    S.intubated=true; complete('tube');
+    addLog('气管插管成功：ID 7.5导管置入，深度 22 cm','ok');
+  };
+  $('#btnAusc').onclick=()=>{
+    if(S.gameOver||S.passed||S.ausc)return;
+    S.ausc=true; addLog('双肺呼吸音对称，EtCO₂波形确认导管位置','ok');
+  };
+}
+
+/* ========================= 主循环 ========================= */
+let last=performance.now(), uiAcc=0;
+function loop(now){
+  let dt=Math.min(.05,(now-last)/1000); last=now;
+  if(S.running && !S.gameOver && !S.passed) step(dt*S.speed);
+  if(S.gameOver){
+    const w=S.wave;
+    for(const k in w){ w[k].push(0); if(w[k].length>500) w[k].shift(); }
+  }
+  uiAcc+=dt;
+  if(uiAcc>.1){ uiAcc=0; render(); drawTrend(); }
+  drawWaves();
+  requestAnimationFrame(loop);
+}
+function layout(){
+  waveSizes=waveCfg.map(c=>resizeCanvas($(c.id)));
+  pressureSize=resizeCanvas($('#pCanvas'));
+  trendSize=resizeCanvas($('#trendCanvas'));
+  drawTrend();
+}
+window.addEventListener('resize',layout);
+
+/* ========================= 启动 ========================= */
+prepareCase(); bind(); layout();
+$('#startOverlay').classList.add('show');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

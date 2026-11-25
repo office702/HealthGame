@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+
+# 管理员账号（只有密码哈希，也不应进入版本库）
+server/admin_users.json
+
+# Excel / WPS 打开表格时的锁文件、写入时的临时文件
+~$*
+*.tmp
+
+# 本地备份（改动前的副本、已停用的图片），按需从这里找回
+_backup/
+
+# 病例表格写入前自动保存的历史版本（后台「历史版本」）
+cases/*/历史版本/
+
+# 编辑器 / 工具的本地状态
+.claude/settings.local.json
+.workbuddy/
+.wbapp_*.genie
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
