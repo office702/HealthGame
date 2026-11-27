@@ -174,8 +174,7 @@ window.CASE_DATA = {
     "imageDirs": [
      "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/q01-麻醉前访视",
      "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视"
-    ],
-    "image": "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/病房床旁.webp"
+    ]
    },
    {
     "id": "q2",
@@ -205,8 +204,7 @@ window.CASE_DATA = {
     "imageDirs": [
      "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/q02-ASA分级",
      "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视"
-    ],
-    "image": "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/病房床旁.webp"
+    ]
    },
    {
     "id": "q3",
@@ -220,9 +218,9 @@ window.CASE_DATA = {
     "text": "该患者的麻醉方式如何选择？",
     "reference": "气管插管全身麻醉（静吸复合）。\n理由：①开腹右半肝切除＋取石＋胆肠吻合，创伤大、时间长、出血多，需控制呼吸与可靠气道；②需良好肌松与可控血压／低中心静脉压；③术后可能带气管导管转ICU。",
     "imageDirs": [
-     "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q03-麻醉方式选择"
-    ],
-    "image": "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q03-麻醉方式选择/临时占位_麻醉科办公室.webp"
+     "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q03-麻醉方式选择",
+     "assets/scenes/lmx-liver/1-术前/2-麻醉前准备"
+    ]
    },
    {
     "id": "q4",
@@ -239,7 +237,6 @@ window.CASE_DATA = {
      "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q04-麻醉管理要点",
      "assets/scenes/lmx-liver/1-术前/2-麻醉前准备"
     ],
-    "image": "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/空手术室.webp",
     "diagram": "assets/diagrams/body-circulation.svg"
    }
   ]
@@ -251,7 +248,6 @@ window.CASE_DATA = {
    "clock": 0,
    "scene": "入室与三方核查",
    "intro": "手术室。患者入室，平卧于手术床，外科医生、麻醉医生、手术护士均已到场，正在进行三方核查，尚未连接监护仪。",
-   "image": "assets/scenes/lmx-liver/2-术中/1-入室与三方核查/entry.png",
    "navHint": "anes",
    "imageDirs": [
     "assets/scenes/lmx-liver/2-术中/1-入室与三方核查"
@@ -279,7 +275,6 @@ window.CASE_DATA = {
      "imageDirs": [
       "assets/scenes/lmx-liver/2-术中/1-入室与三方核查/q05-三方核查"
      ],
-     "image": "assets/scenes/lmx-liver/2-术中/1-入室与三方核查/q05-三方核查/q05-timeout-wide.png",
      "monitor": false
     },
     {
@@ -313,7 +308,6 @@ window.CASE_DATA = {
    "clock": 840,
    "scene": "麻醉诱导",
    "intro": "手术室。麻醉医生经静脉推注诱导药物，气管插管成功后接麻醉机机械通气，护士在旁协助。",
-   "image": "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/induction.png",
    "navHint": "drug",
    "imageDirs": [
     "assets/scenes/lmx-liver/2-术中/2-麻醉诱导"
@@ -353,7 +347,6 @@ window.CASE_DATA = {
    "clock": 2700,
    "scene": "手术开始",
    "intro": "手术室：麻醉维持阶段。",
-   "image": "assets/scenes/lmx-liver/2-术中/3-手术开始/surgery.png",
    "navHint": "lab",
    "imageDirs": [
     "assets/scenes/lmx-liver/2-术中/3-手术开始"
@@ -373,7 +366,6 @@ window.CASE_DATA = {
    "clock": 12000,
    "scene": "第一次低血压",
    "intro": "手术进行中，右半肝离断阶段。监护显示血压进行性下降、心率增快（ABP 最低53/21mmHg、MAP 31mmHg，HR 95次/分）；与台上台下共同评估出血量约2300ml；SpO₂ 100%。",
-   "image": "assets/scenes/lmx-liver/2-术中/4-第一次低血压/bloodloss.png",
    "navHint": "case",
    "imageDirs": [
     "assets/scenes/lmx-liver/2-术中/4-第一次低血压"
@@ -469,7 +461,6 @@ window.CASE_DATA = {
    "clock": 26400,
    "scene": "第二次低血压",
    "intro": "手术进行中，手术约6小时，右半肝已切除、胆肠吻合过半。肝创面弥漫渗血，外科多种止血方法无效，但无明确大血管出血灶；血压持续低、心率快，反复出现室上速与室速，循环难以维持。",
-   "image": "assets/scenes/lmx-liver/2-术中/5-第二次低血压/shock.png",
    "navHint": "case",
    "imageDirs": [
     "assets/scenes/lmx-liver/2-术中/5-第二次低血压"
@@ -597,8 +588,7 @@ window.CASE_DATA = {
   "imageDirs": [
    "assets/scenes/lmx-liver/3-术后/1-术后随访与复盘/q16-术后复盘",
    "assets/scenes/lmx-liver/3-术后/1-术后随访与复盘"
-  ],
-  "image": "assets/scenes/lmx-liver/3-术后/1-术后随访与复盘/术后ICU.webp"
+  ]
  },
  "totalQuestions": 16,
  "flow": [
@@ -636,51 +626,108 @@ window.CASE_DATA = {
  ],
  "sceneIndex": {
   "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视": [
+   "node-01-ward-round-alt.png",
+   "node-01-ward-round-v3.png",
    "病房床旁.webp"
   ],
+  "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/q01-麻醉前访视": [
+   "q01-preanesthetic-visit-alt.png"
+  ],
+  "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/q02-ASA分级": [
+   "q02-asa-assessment-alt.png"
+  ],
   "assets/scenes/lmx-liver/1-术前/2-麻醉前准备": [
+   "node-02-empty-or-alt.png",
+   "node-02-empty-or-v3.png",
    "空手术室.webp"
   ],
   "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q03-麻醉方式选择": [
+   "q03-anesthesia-discussion-alt.png",
    "临时占位_麻醉科办公室.webp"
   ],
+  "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q04-麻醉管理要点": [
+   "q04-anesthesia-setup-alt.png"
+  ],
   "assets/scenes/lmx-liver/2-术中/1-入室与三方核查": [
-   "entry.png"
+   "entry.png",
+   "node-03-entry-monitoring-alt.png",
+   "node-03-entry-monitoring-v3.png"
   ],
   "assets/scenes/lmx-liver/2-术中/1-入室与三方核查/q05-三方核查": [
-   "q05-timeout-wide.png"
+   "q05-timeout-wide-alt.png"
   ],
   "assets/scenes/lmx-liver/2-术中/1-入室与三方核查/q06-连接监护": [
+   "q06-monitor-setup-alt.png",
    "q06-monitor-setup.png"
   ],
   "assets/scenes/lmx-liver/2-术中/2-麻醉诱导": [
-   "induction.png"
+   "induction.png",
+   "node-04-post-intubation-alt.png",
+   "node-04-post-intubation-v3.png"
+  ],
+  "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/q07-诱导用药": [
+   "q07-induction-drugs-alt.png",
+   "q07-intubation-pov-alt.png"
   ],
   "assets/scenes/lmx-liver/2-术中/3-手术开始": [
+   "node-05-surgery-wide-alt.png",
+   "node-05-surgery-wide-v3.png",
    "surgery.png"
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压": [
-   "bloodloss.png"
+   "bloodloss.png",
+   "node-06-first-hypotension-alt.png",
+   "node-06-first-hypotension-v3.png"
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压/q08-发现低血压": [
+   "q08-hypotension-alert-alt.png",
    "q08-hypotension-alert.png"
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压/q09-血管活性药物": [
+   "q09-vasopressor-alt.png",
    "q09-vasopressor.png"
   ],
+  "assets/scenes/lmx-liver/2-术中/4-第一次低血压/q10-血气分析": [
+   "q10-blood-gas-alt.png"
+  ],
   "assets/scenes/lmx-liver/2-术中/5-第二次低血压": [
-   "shock.png"
+   "node-07-second-hypotension-alt.png",
+   "node-07-second-hypotension-v3.png"
+  ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q11-诊断与处理": [
+   "q11-oozing-field-alt.png"
+  ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q12-输血原则": [
+   "q12-transfusion-alt.png"
   ],
   "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q13-心律失常": [
+   "q13-arrhythmia-alt.png",
    "q13-arrhythmia.png"
   ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q14-高钾血症": [
+   "q14-hyperkalemia-alt.png"
+  ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q15-自体血回输": [
+   "q15-cell-salvage-alt.png"
+  ],
   "assets/scenes/lmx-liver/3-术后/1-术后随访与复盘": [
+   "node-08-postop-icu-alt.png",
+   "node-08-postop-icu-v3.png",
    "术后ICU.webp"
+  ],
+  "assets/scenes/lmx-liver/3-术后/1-术后随访与复盘/q16-术后复盘": [
+   "q16-icu-debrief-alt.png"
+  ],
+  "assets/scenes/lmx-liver/现实场景实拍图【病人脸部眼部已打码】": [
+   "a29ec08c525cd56227ef79c42344a59a(1).jpg",
+   "微信图片_20261125133524.jpg",
+   "微信图片_20261125133539.jpg",
+   "微信图片_20261125133543.jpg"
   ]
  },
  "source": {
   "file": "案例信息填写表_右半肝切除.xlsx",
   "sheet": "院方填写模板",
-  "parsedAt": "2026-11-25T10:36:42"
+  "parsedAt": "2026-11-26T11:36:50"
  }
 };

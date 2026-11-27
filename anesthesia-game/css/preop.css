@@ -8,18 +8,15 @@
 /* ---------- 阶段切换：术前时隐藏术中专属元素 ---------- */
 body[data-phase="preop"] :is(#pauseBtn,#timeline,#scene,#monitor,#devPanel,#quiz),
 body:not([data-phase="preop"]) #preopStatus{display:none}
-.preop-top-status{color:#baf4f0;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.4;white-space:nowrap;
+.preop-top-status{color:#baf4f0;font-size:0.8125rem;font-variant-numeric:tabular-nums;line-height:1.4;white-space:nowrap;
   padding:6px 12px;border-radius:999px;background:rgba(8,48,58,.85);border:1px solid var(--line2)}
 
 /* ---------- 全屏场景 ---------- */
 .preop-workspace{position:absolute;inset:0}
 .preop-bg{position:absolute;inset:0;overflow:hidden;background:#021016}
 .preop-backdrop{position:absolute;inset:-4%}
-.preop-backdrop-image{position:absolute;inset:0;background-size:cover;background-position:center 52%;
+.preop-backdrop-image{position:absolute;inset:0;background-image:var(--scene-photo,none);background-size:cover;background-position:center 52%;
   animation:preopIn 1.1s ease-out both,preopBreathe 16s ease-in-out infinite alternate}
-.preop-backdrop-image[data-location="office"]{background-image:url("../assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q03-麻醉方式选择/临时占位_麻醉科办公室.webp")}
-.preop-backdrop-image[data-location="ward"]{background-image:url("../assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/病房床旁.webp")}
-.preop-backdrop-image[data-location="preparation"]{background-image:url("../assets/scenes/lmx-liver/1-术前/2-麻醉前准备/空手术室.webp")}
 @keyframes preopIn{from{opacity:0;filter:blur(8px) brightness(.6);transform:scale(1.06)}to{opacity:1;filter:none;transform:scale(1)}}
 @keyframes preopBreathe{from{scale:1}to{scale:1.05}}
 .preop-bg .dust{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
@@ -37,15 +34,15 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
 
 /* 左：病例 / 核查 */
 .preop-scene-title{padding:14px 16px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.03)}
-.preop-scene-title p{font-size:12px;color:var(--teal);letter-spacing:1px;margin-bottom:4px}
-.preop-scene-title h1{font-size:22px;letter-spacing:1px}
+.preop-scene-title p{font-size:0.75rem;color:var(--teal);letter-spacing:1px;margin-bottom:4px}
+.preop-scene-title h1{font-size:1.375rem;letter-spacing:1px}
 .preop-scene-title h1:focus{outline:none}
 .preop-scene-content{padding:12px 14px 16px}
 .preop-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .preop-facts div{border-radius:9px;padding:8px 10px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.06);min-width:0}
-.preop-facts dt{color:var(--muted);font-size:11px;display:flex;align-items:center;gap:6px}
+.preop-facts dt{color:var(--muted);font-size:0.6875rem;display:flex;align-items:center;gap:6px}
 .preop-facts dt:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok);flex:none}
-.preop-facts dd{line-height:1.5;margin-top:3px;font-size:13px;overflow-wrap:anywhere;color:#e2f4f7}
+.preop-facts dd{line-height:1.5;margin-top:3px;font-size:0.8125rem;overflow-wrap:anywhere;color:#e2f4f7}
 .preop-facts .fact-warn{border-color:rgba(255,138,61,.5);background:rgba(255,138,61,.1)}
 .preop-facts .fact-warn dt:before{background:var(--orange);box-shadow:0 0 6px var(--orange);animation:blink .9s infinite}
 .preop-facts .fact-warn dd,.preop-drawer-warn td:last-child{color:#ffc79a}
@@ -53,40 +50,40 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
 .preop-facts .fact-ok dd{color:#bff6e0}
 .preop-checklist,.preop-fields,.preop-notes{margin-top:14px}
 .preop-checklist{border:0;min-width:0}
-.preop-checklist legend{font-size:12px;letter-spacing:1px;color:var(--teal);margin-bottom:6px}
+.preop-checklist legend{font-size:0.75rem;letter-spacing:1px;color:var(--teal);margin-bottom:6px}
 .preop-check{display:flex;align-items:flex-start;gap:10px;line-height:1.5;padding:9px 10px;margin-bottom:6px;border-radius:9px;
-  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:14px;transition:.2s}
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:0.875rem;transition:.2s}
 .preop-check:hover{background:rgba(47,214,208,.1);border-color:var(--line2)}
 .preop-check input{appearance:none;-webkit-appearance:none;margin-top:2px;width:18px;height:18px;flex:none;border-radius:5px;
   border:1px solid var(--line2);background:rgba(0,0,0,.3);display:grid;place-items:center;cursor:pointer;transition:.2s}
 .preop-check input:checked{background:var(--teal);border-color:var(--teal);box-shadow:0 0 10px var(--teal-glow)}
-.preop-check input:checked:after{content:"✓";color:#032;font-size:12px;font-weight:800}
+.preop-check input:checked:after{content:"✓";color:#032;font-size:0.75rem;font-weight:800}
 .preop-check:has(input:checked){background:rgba(61,219,160,.1);border-color:rgba(61,219,160,.45);color:#d8fff0}
 .preop-check:has(input:disabled){color:var(--muted);cursor:default}
 .preop-check:has(input:disabled:not(:checked)){opacity:.55}
 .preop-fields{display:grid;gap:10px}
-.preop-fields label,.preop-notes{display:block;color:var(--muted);font-size:12px}
+.preop-fields label,.preop-notes{display:block;color:var(--muted);font-size:0.75rem}
 .preop-fields select{display:block;width:100%;margin-top:6px;padding:9px 10px;border-radius:9px;border:1px solid var(--line2);
-  color:var(--txt);background:rgba(0,0,0,.35);color-scheme:dark;font:inherit;font-size:14px;outline:none}
+  color:var(--txt);background:rgba(0,0,0,.35);color-scheme:dark;font:inherit;font-size:0.875rem;outline:none}
 .preop-fields select:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(47,214,208,.18)}
 .preop-notes .q-input{min-height:70px;margin-top:6px}
 
 /* 右：当前考题 */
-.preop-count b,.preop-count{font-size:13px;color:var(--gold)}
+.preop-count b,.preop-count{font-size:.875rem;color:var(--gold)}
 .preop-question .quiz-meta{flex:none;margin-bottom:2px}
-.preop-question-content{flex:1;overflow:auto;padding:14px 16px}
+.preop-question-content{flex:1;overflow:auto;overflow-x:hidden;padding:14px 16px}
 .preop-question .q-type{display:block;margin:14px 0 6px}
-.preop-voice-feedback p{color:var(--muted);font-size:12px;margin-top:8px}
+.preop-voice-feedback p{color:var(--muted);font-size:0.75rem;margin-top:8px}
 .preop-voice-feedback audio{width:100%;margin-top:10px}
 .preop-question .q-feedback p{margin-top:2px}
 .preop-decision{flex-wrap:wrap}
-.preop-decision .btn{height:42px;font-size:14px;padding:0 12px}
-.preop-decision .btn.primary{flex:1 1 100%;order:-1;height:46px;font-size:15px}
+.preop-decision .btn{height:42px;font-size:0.875rem;padding:0 12px}
+.preop-decision .btn.primary{flex:1 1 100%;order:-1;height:46px;font-size:0.9375rem}
 .preop-decision .btn.bad,.preop-decision .btn.ghost{flex:1}
 
 /* 底部：浮动工具栏（同术中快捷操作样式） */
 .preop-actions{left:96px;bottom:16px;width:410px;display:flex;align-items:center;justify-content:center;gap:4px;padding:7px 8px;border-radius:999px}
-.preop-actions .ab-btn{height:40px;padding:0 13px;font-size:14px}
+.preop-actions .ab-btn{height:40px;padding:0 13px;font-size:0.875rem}
 .preop-actions .ab-btn:disabled{opacity:.4}
 .preop-talk{touch-action:none;user-select:none}
 .preop-talk.recording{background:rgba(255,77,94,.25);border-color:var(--red);color:#ffc8c9;animation:blink 1s infinite}
@@ -100,7 +97,7 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
 .preop-progress .tl-track{display:none}
 .preop-progress ol{list-style:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:100%}
 .preop-progress li{position:relative;display:flex;flex-direction:column;align-items:center;padding-top:11px;
-  color:var(--muted);font-size:12px;text-align:center;white-space:nowrap}
+  color:var(--muted);font-size:0.75rem;text-align:center;white-space:nowrap}
 .preop-progress li:before{content:"";position:relative;z-index:1;width:16px;height:16px;border-radius:50%;margin-bottom:6px;
   background:#0b2b33;border:2px solid rgba(255,255,255,.25);transition:.4s}
 .preop-progress li:not(:last-child):after{content:"";position:absolute;top:18px;left:50%;width:100%;height:3px;border-radius:2px;
@@ -126,7 +123,7 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
 @media (max-width:860px){
   body[data-phase="preop"]{display:block}
   body[data-phase="preop"] #stage{min-height:auto}
-  .preop-top-status{margin-left:auto;font-size:11px;padding:4px 8px}
+  .preop-top-status{margin-left:auto;font-size:0.6875rem;padding:4px 8px}
   body[data-phase="preop"] .top-right{gap:5px;flex:1}
   body[data-phase="preop"] #logBtn{display:inline-block}
   .preop-workspace{position:static;display:flex;flex-direction:column;gap:12px;padding-bottom:12px}
@@ -137,16 +134,15 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
   .preop-actions{border-radius:var(--r);flex-wrap:wrap}
   .preop-actions .ab-sep{display:none}
   .preop-progress{position:sticky;bottom:0;padding:0 4px}
-  .preop-progress li{font-size:10px;white-space:normal;line-height:1.2}
+  .preop-progress li{font-size:0.625rem;white-space:normal;line-height:1.2}
 }
 
 /* 床旁场景留出独立观察区域。镜像作用于照片，读数、字号和控件仍按正常方向显示。 */
 .preop-workspace{--answer-width:clamp(350px,30vw,420px)}
 .preop-question{width:var(--answer-width);background:#0a2832f5}
-.preop-heading{color:var(--muted);font-size:12px}
-.preop-heading h2{font-size:17px;color:var(--txt);margin:3px 0 12px}
+.preop-heading{color:var(--muted);font-size:.875rem}
+.preop-heading h2{font-size:1.0625rem;color:var(--txt);margin:3px 0 12px}
 .preop-caption{display:none}
-.preop-backdrop-image[data-location="preparation"]{background-image:url("../assets/scenes/lmx-liver/1-术前/2-麻醉前准备/空手术室.webp")}
 .preop-bg:has([data-location="ward"]){background:#a9bdc5}
 .preop-backdrop:has([data-location="ward"]){right:calc(var(--answer-width) - 28px)}
 .preop-backdrop-image[data-location="ward"]{rotate:y 180deg;background-position:15% 48%}
@@ -157,19 +153,18 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
 .preop-heading+.q-text:focus{outline:none}
 #startOverlay .sheet-operation{grid-column:1/-1}
 #qSaved{margin-left:8px;color:var(--teal)}
-#monitor #vBp.bp-range{font-size:23px}
 #quiz.reading :is(#qType,#qInput,#qSave,#qSaved,.voice-stub,.q-note,.qbar,.kbd-tip,#qTimer){display:none}
 #postopOverlay{justify-content:flex-end;background:#b4cad6;backdrop-filter:none;overflow:hidden}
 /* ICU 底图单独成层，与术前、术中共用手持镜头晃动（camSway / camTremor 定义在 app.css）。 */
-#postopOverlay::before{content:"";position:absolute;inset:0;background:var(--postop-photo,url("../assets/scenes/lmx-liver/3-术后/1-术后随访与复盘/术后ICU.webp")) left center / cover no-repeat;
+#postopOverlay::before{content:"";position:absolute;inset:0;background:var(--postop-photo,none) left center / cover no-repeat;
   transform-origin:50% 50%;animation:camSway 9s ease-in-out infinite,camTremor 2.3s ease-in-out infinite}
 #postopReview{position:relative;margin:0;width:min(540px,100%);display:flex;flex-direction:column;overflow:hidden}
 #postopReview .review-body{overflow:auto;min-height:0}
 #postopReview .question-context{color:#bdd4dc}
-#postopReview h2{font-size:22px;margin-bottom:10px}
+#postopReview h2{font-size:1.375rem;margin-bottom:10px}
 #postopReview .card-btns{flex:none;padding-top:8px}
 #postopReview .review-actions{display:flex;flex-wrap:wrap;gap:8px}
-#postopReview .review-actions .btn{height:38px;font-size:14px;padding-inline:12px}
+#postopReview .review-actions .btn{height:38px;font-size:0.875rem;padding-inline:12px}
 #postopStatus{margin-top:8px;color:var(--gold)}
 #postopStatus:empty{display:none}
 .review-body .q-input{resize:vertical}
@@ -189,7 +184,7 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
   .preop-progress{height:52px}
   #postopOverlay{display:none;flex-direction:column;justify-content:flex-end;align-items:stretch;padding:0;background:#0b222c}
   #postopOverlay.show{display:flex}
-  #postopOverlay::before{content:"";position:relative;inset:auto;flex:1;min-height:0;background:var(--postop-photo,url("../assets/scenes/lmx-liver/3-术后/1-术后随访与复盘/术后ICU.webp")) left 42% / cover no-repeat;
+  #postopOverlay::before{content:"";position:relative;inset:auto;flex:1;min-height:0;background:var(--postop-photo,none) left 42% / cover no-repeat;
     --cam-x:3px;--cam-y:2px;--cam-r:.18deg;--cam-t:.6px;--cam-zoom:1.06}
   #postopReview{width:100%;height:calc(100% - min(36dvh,55vw));max-height:none;border-radius:14px 14px 0 0}
 }
@@ -214,13 +209,17 @@ body:not([data-phase="preop"]) #preopStatus{display:none}
 .preop-diagram.enter{animation:diagramIn .6s ease-out both}
 @keyframes diagramIn{from{opacity:0;transform:translateX(-50%) scale(.95)}}
 @media(max-width:860px){.preop-diagram{left:50%;top:4%;height:92%;max-width:90%}}
+@media(min-width:861px){
+  .preop-backdrop-image.subject-right{--subject-shift:clamp(120px,16vw,286px)}
+  .preop-workspace.subject-right .preop-diagram{left:47%}
+}
 @media(prefers-reduced-motion:reduce){.preop-diagram.enter{animation:none}}
 body.monitor-off #monitor{visibility:hidden}
 
 /* ---------- 现场情况（场景与状态信息）与手术进程 ---------- */
-.q-scene{margin:0 0 10px;padding:7px 11px;border-radius:10px;border:1px solid rgba(57,215,201,.32);background:rgba(57,215,201,.07)}
-.q-scene summary{cursor:pointer;color:var(--teal);font-size:12px;letter-spacing:1px}
-.q-scene p{margin-top:5px;font-size:13px;line-height:1.65;color:#d7eef2}
+.q-scene{margin:10px 0;padding:7px 11px;border-radius:10px;border:1px solid rgba(57,215,201,.32);background:rgba(57,215,201,.07)}
+.q-scene summary{cursor:pointer;color:var(--teal);font-size:.875rem;letter-spacing:1px}
+.q-scene p{margin-top:5px;font-size:.9375rem;line-height:1.65;color:#d7eef2}
 .q-scene.changed{border-color:rgba(255,200,90,.6);background:rgba(255,200,90,.08)}
 .q-scene.changed summary::after{content:" · 情况有变化";color:var(--gold)}
 .q-progress{list-style:none;margin:10px 0 4px;padding:0 0 0 4px;position:relative}
@@ -228,8 +227,8 @@ body.monitor-off #monitor{visibility:hidden}
 .q-progress li{position:relative;display:grid;grid-template-columns:54px 1fr;gap:10px;align-items:start;margin-bottom:12px;
   animation:progressIn .5s ease-out both;animation-delay:calc(var(--i) * .25s)}
 .q-progress time{position:relative;z-index:1;justify-self:start;padding:2px 7px;border-radius:999px;background:#2a2410;border:1px solid var(--gold);
-  color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums}
-.q-progress p{margin:0;font-size:14px;line-height:1.7;color:#e6f5f7;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+  color:var(--gold);font-size:0.75rem;font-variant-numeric:tabular-nums}
+.q-progress p{margin:0;font-size:0.875rem;line-height:1.7;color:#e6f5f7;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
 @keyframes progressIn{from{opacity:0;transform:translateY(8px)}}
 #monitor.replaying #monitorTime{color:var(--gold);animation:blink 1.2s infinite}
 @media(prefers-reduced-motion:reduce){.q-progress li{animation:none}#monitor.replaying #monitorTime{animation:none}}

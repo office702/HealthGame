@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>临床镜像 · 麻醉教学模拟</title>
-<link rel="stylesheet" href="css/app.css?v=20261125_02">
-<link rel="stylesheet" href="css/preop.css?v=20261125_03">
+<script src="js/text-size.js?v=20261126_01"></script>
+<link rel="stylesheet" href="css/app.css?v=20261126_05">
+<link rel="stylesheet" href="css/preop.css?v=20261126_04">
 </head>
 <body data-phase="preop">
 
@@ -23,6 +24,14 @@
     <button class="icon-btn" id="logBtn" title="事件记录（复盘）">☰</button>
     <button class="icon-btn" id="muteBtn" title="声音开关">🔊</button>
     <button class="icon-btn" id="restartBtn" title="重新开始">↺</button>
+    <label class="text-size-setting"><span>字号</span>
+      <select data-text-size aria-label="全局字号">
+        <option value="100">100%</option>
+        <option value="115">115%</option>
+        <option value="130">130%</option>
+        <option value="145">145%</option>
+      </select>
+    </label>
     <a class="icon-btn admin-link" href="/admin/" target="_blank" rel="noopener" title="病例管理（新窗口打开，不影响当前考核）">⚙</a>
     <div class="teach-tag">ⓘ 教学模拟 · 非真实患者</div>
   </div>
@@ -59,6 +68,14 @@
         <div><label>RR</label><b id="vRr">--</b></div>
         <div data-k="bis"><label>BIS</label><b id="vBis">--</b></div>
       </div>
+    </div>
+    <div class="monitor-tools" role="group" aria-label="监护面板缩放">
+      <button type="button" id="monitorSmaller" aria-label="缩小监护面板" title="缩小">−</button>
+      <button type="button" id="monitorReset" title="恢复默认大小" aria-label="恢复默认大小，当前 100%">100%</button>
+      <button type="button" id="monitorLarger" aria-label="放大监护面板" title="放大">+</button>
+      <span id="monitorResize" aria-hidden="true" title="拖动右下角缩放">
+        <svg viewBox="0 0 20 20"><path d="m5 15 10-10m-5 10 5-5m0 5h.01"/></svg>
+      </span>
     </div>
   </section>
     <div id="procedureHands" class="procedure-hands" aria-hidden="true">
@@ -110,7 +127,7 @@
         </div>
       </div>
       <div class="qbar" id="preopBarWrap"><i id="preopBar"></i></div>
-      <div class="quiz-meta" style="display:flex;justify-content:space-between;align-items:center;padding:0 16px 8px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);"><span id="preopMeta">术前评估</span><span class="preop-count" id="preopCount"></span></div>
+      <div class="quiz-meta"><span id="preopMeta">术前评估</span><span class="preop-count" id="preopCount"></span></div>
       <div class="preop-question-content">
         <div class="preop-heading"><span id="preopLocation"></span><h2 id="preopTitle"></h2></div>
         <p class="q-text" id="preopQuestion" tabindex="-1"></p>
@@ -146,9 +163,9 @@
     <div class="qbar"><i id="qBar"></i></div>
     <div class="quiz-meta"><span id="qMeta">节点 1 / 4 · 入室</span><span class="q-event" id="qEvent"></span></div>
     <div class="quiz-scroll">
+      <div class="q-text" id="qText"></div>
       <!-- 现场情况：案例信息填写表「场景与状态信息」列（每道题一行） -->
       <details class="q-scene" id="qScene" hidden><summary>现场情况</summary><p></p></details>
-      <div class="q-text" id="qText"></div>
       <!-- 没有考题的节点（如手术开始）：按时间点列出手术进程 -->
       <ol class="q-progress" id="qProgress" hidden></ol>
       <details class="question-context" id="qContext" hidden><summary>查看本题病例资料</summary><p></p></details>
@@ -194,7 +211,17 @@
   </article>
   </div></div>
   <button class="btn primary" id="enterBtn">开始术前评估 →</button>
-  <a class="admin-entry" href="/admin/" title="上传、检查和发布病例表格">⚙ 病例管理</a>
+  <div class="notice-tools">
+    <label class="text-size-setting"><span>字号</span>
+      <select data-text-size aria-label="全局字号">
+        <option value="100">100%</option>
+        <option value="115">115%</option>
+        <option value="130">130%</option>
+        <option value="145">145%</option>
+      </select>
+    </label>
+    <a class="admin-entry" href="/admin/" title="上传、检查和发布病例表格">⚙ 病例管理</a>
+  </div>
 </div>
 
 <div class="overlay" id="transOverlay">
@@ -279,6 +306,6 @@
 <!-- 病例列表（server/publish_case.py 生成）→ 选择病例 → 按顺序加载病例数据和游戏脚本 -->
 <script src="cases/index.js"></script>
 <script src="js/case-loader.js?v=20261125_01"
-  data-scripts="js/audio.js?v=20261124_03,js/engine.js?v=20261124_07,js/preop.js?v=20261125_01,js/ui.js?v=20261125_03"></script>
+  data-scripts="js/audio.js?v=20261124_03,js/engine.js?v=20261124_07,js/preop.js?v=20261126_01,js/ui.js?v=20261126_05"></script>
 </body>
 </html>

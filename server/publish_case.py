@@ -30,7 +30,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from case_parser import parse, format_report, SCENE_IMAGES  # noqa: E402
+from case_parser import parse, format_report  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME_CASES = os.environ.get('GAME_CASES_DIR') or os.path.join(ROOT, 'anesthesia-game', 'cases')
@@ -42,7 +42,7 @@ EVENT_SCENES = {'bloodloss', 'shock'}       # the first question there opens wit
 PREOP_LOCATIONS = {'ward': '病房床旁', 'preparation': '手术室 · 麻醉前准备',
                    'office': '麻醉科办公室', 'transport': '转运途中'}
 DEFAULT_TIME = 100
-# 备注「画面：…」可选的画面（名称 → 场景图键）；图片路径见 case_parser.SCENE_IMAGES。
+# 备注「画面：…」可选的场景类型。底图只从所属场景目录读取。
 SCENE_NAMES = {'病房': 'ward', '床旁': 'ward', '办公室': 'office', '准备': 'preparation', '转运': 'transport',
                '讨论': 'discussion', '全景': 'panorama', '远景': 'panorama', '入室': 'entry', '诱导': 'induction',
                '手术': 'surgery', '出血': 'bloodloss', '休克': 'shock', 'ICU': 'icu', '监护室': 'icu'}
@@ -69,14 +69,14 @@ def directives(note: str) -> dict:
 
 
 def scene_override(q: dict, d: dict):
-    """(scene key, image path) from 「画面：…」, or (None, None)."""
+    """Identify the scene type in a 「画面：…」 note."""
     value = d.get('画面', '')
     if not value:
-        return None, None
+        return None
     key = next((k for name, k in SCENE_NAMES.items() if name in value), None)
     if not key:
         raise PublishError(f'考题 {q["number"]} 的备注「画面：{value}」无法识别，可选：' + '、'.join(SCENE_NAMES) + '。')
-    return key, SCENE_IMAGES[key]
+    return key
 
 
 def diagram_for(q: dict, d: dict):
@@ -175,7 +175,8 @@ class SceneFolders:
         """{'assets/scenes/<病例>/…/<文件夹>': [图片文件名…]} for every folder that has pictures."""
         out = {}
         for root, _, files in os.walk(self.base):
-            pics = sorted(f for f in files if f.lower().endswith(IMAGE_EXT))
+            # macOS 拷贝出来的 ._ 文件是元数据，虽然扩展名相同，却无法解码成图片。
+            pics = sorted(f for f in files if not f.startswith('.') and f.lower().endswith(IMAGE_EXT))
             if pics:
                 rel = os.path.relpath(root, self.base).replace(os.sep, '/')
                 out[self.url(rel)] = pics
@@ -232,15 +233,10 @@ def build(case: dict, case_id: str, create_folders: bool = False) -> dict:
             tl = TEXT_LABEL.search(inter)
             if tl:
                 stage['answerLabel'] = tl.group(1).strip()
-            # Picture: question folder → 画面 note → node folder → default for the scene kind.
-            stage['imageDirs'] = [q_dir(q, title)]
-            key, image = scene_override(q, d)
+            stage['imageDirs'] = [q_dir(q, title), folders.url(node_dir[n['id']])]
+            key = scene_override(q, d)
             if key:
-                stage['image'] = image
                 stage['location'] = SCENE_LOCATIONS.get(key) or PREOP_LOCATIONS.get(key, stage['location'])
-            else:
-                stage['imageDirs'].append(folders.url(node_dir[n['id']]))
-                stage['image'] = SCENE_IMAGES.get(n['scene_key'], '')
             diagram = diagram_for(q, d)
             if diagram:
                 stage['diagram'] = diagram
@@ -274,16 +270,14 @@ def build(case: dict, case_id: str, create_folders: bool = False) -> dict:
             if q.get('series'):
                 item['series'] = q['series']   # monitor plays from the first to the last time point
             item['imageDirs'] = [q_dir(q, d.get('标题') or short_title(q['text']))]
-            key, image = scene_override(q, d)
-            if image:
-                item['image'] = image          # 画面 note (used when the question folder is empty)
+            scene_override(q, d)              # Check existing scene notes without assigning another folder's picture.
             if monitor_off(d):
                 item['monitor'] = False        # anesthesia machine and monitor hidden (not connected yet)
             game_qs.append(item)
         first_tabs = next((q['tabs'] for q in game_qs if q['tabs']), None)
         nav = first_tabs[0] if first_tabs else ('lab' if '血气' in n['history'] else 'case')
         stage = {'id': f'{n["scene_key"]}-{n["id"]}', 'name': n['name'], 'clock': clock * 60,
-                 'scene': n['name'], 'intro': n['scene'], 'image': n['scene_image'], 'navHint': nav,
+                 'scene': n['name'], 'intro': n['scene'], 'navHint': nav,
                  'imageDirs': [folders.url(node_dir[n['id']])], 'questions': game_qs}
         if n['scene_key'] in GESTURES:
             stage['gesture'] = GESTURES[n['scene_key']]
@@ -306,8 +300,7 @@ def build(case: dict, case_id: str, create_folders: bool = False) -> dict:
     if post:
         q = post[0]
         review = {'number': q['number'], 'text': q['text'], 'reference': q['reference'], 'context': q['context'],
-                  'imageDirs': [q_dir(q, short_title(q['text'])), folders.url(node_dir[q['node']])],
-                  'image': SCENE_IMAGES['icu']}
+                  'imageDirs': [q_dir(q, short_title(q['text'])), folders.url(node_dir[q['node']])]}
 
     notice_items = [[i['label'], i['value']] for i in (case['notice'] or {}).get('items', [])]
     surgery = next((v for k, v in notice_items if '手术' in k), '') or case['title']

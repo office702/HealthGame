@@ -36,7 +36,7 @@ class PublishLmx(unittest.TestCase):
         self.assertEqual([(s['name'], s['clock'] // 60) for s in self.game['stages']],
                          [('入室与三方核查', 0), ('麻醉诱导', 14), ('手术开始', 45), ('第一次低血压', 200), ('第二次低血压', 440)])
         self.assertEqual([s['intubated'] for s in self.game['stages']], [False, False, True, True, True])
-        self.assertEqual(self.stages['麻醉诱导']['image'], 'assets/scenes/lmx-liver/2-术中/2-麻醉诱导/induction.png')
+        self.assertNotIn('image', self.stages['麻醉诱导'])
         self.assertEqual(self.stages['麻醉诱导']['imageDirs'], ['assets/scenes/lmx-liver/2-术中/2-麻醉诱导'])
         self.assertEqual(self.stages['入室与三方核查']['gesture'], 'entry')
 
@@ -58,7 +58,6 @@ class PublishLmx(unittest.TestCase):
         self.assertNotIn('series', qs[9])
         self.assertEqual(qs[5].get('monitor'), False)
         self.assertEqual(qs[5]['imageDirs'], ['assets/scenes/lmx-liver/2-术中/1-入室与三方核查/q05-三方核查'])
-        self.assertIn('q05-timeout-wide.png', self.game['sceneIndex'][qs[5]['imageDirs'][0]])
 
     def test_review(self):
         self.assertEqual(self.game['review']['number'], 16)
@@ -71,6 +70,20 @@ class PublishLmx(unittest.TestCase):
 
 
 class SceneFoldersForNewCase(unittest.TestCase):
+    def test_scene_index_ignores_macos_metadata(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from publish_case import SceneFolders
+
+        with tempfile.TemporaryDirectory() as tmp, patch('publish_case.SCENES_ROOT', tmp):
+            question = Path(tmp, 'new-case', 'node', 'q05')
+            question.mkdir(parents=True)
+            for name in ('new.png', 'other.webp', '._new.png', '.DS_Store', '提示词.md'):
+                (question / name).touch()
+            self.assertEqual(SceneFolders('new-case', False).index(),
+                             {'assets/scenes/new-case/node/q05': ['new.png', 'other.webp']})
+
     def test_creates_stage_node_question_folders_with_prompts(self):
         import tempfile, shutil, publish_case
         from case_parser import parse
@@ -86,7 +99,7 @@ class SceneFoldersForNewCase(unittest.TestCase):
             self.assertEqual(len(q08), 1)
             with open(os.path.join(base, '2-术中', '4-第一次低血压', q08[0], '提示词.md'), encoding='utf-8') as f:
                 self.assertIn('术中低血压的常见原因', f.read())
-            self.assertEqual(game['sceneIndex'], {})          # no pictures yet -> defaults are used
+            self.assertEqual(game['sceneIndex'], {})          # no pictures yet
             publish_case.build(case, 'new-case', create_folders=True)   # second run reuses the same folders
             self.assertEqual(len([n for n in os.listdir(os.path.join(base, '2-术中', '4-第一次低血压')) if n.startswith('q08')]), 1)
         finally:

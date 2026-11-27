@@ -14,30 +14,39 @@ const htmlEntities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>htmlEntities[c]);
 const LETTERS='ABCDEFG';
 
-/* ---------------- 场景图片：按文件夹随机选取 ----------------
- * assets/scenes/<病例>/<阶段>/<节点>/<题号>/ 里的图片。题号文件夹有图就从中随机选一张，
- * 否则用节点文件夹的图（同样随机），再没有就用病例文件给的默认图。每次打开页面重新随机。 */
-(function resolveScenes(){
-  const index=window.SCENE_INDEX||CASE.sceneIndex||{};
-  const pick=dirs=>{
-    for(const dir of dirs||[]){
-      const files=index[dir];
-      if(files&&files.length) return {path:`${dir}/${files[Math.floor(Math.random()*files.length)]}`,dir};
+/* 题目目录优先，随后尝试所属节点目录。每个目录在本次考核中共用随机顺序。 */
+const sceneIndex=window.SCENE_INDEX||CASE.sceneIndex||{};
+const sceneRoot=`assets/scenes/${CASE.id}/`;
+const sceneFiles=new Map();
+const sceneDecodes=new Map();
+function sceneCandidates(source){
+  if(!source) return [];
+  const dirs=source.imageDirs||[];
+  return dirs.flatMap((dir,index)=>{
+    if(!dir.startsWith(sceneRoot)) return [];
+    if(!sceneFiles.has(dir)){
+      const files=(sceneIndex[dir]||[]).filter(name=>!name.startsWith('.'));
+      for(let i=files.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [files[i],files[j]]=[files[j],files[i]];
+      }
+      sceneFiles.set(dir,files);
     }
-    return null;
-  };
-  for(const st of CASE.preop.stages){
-    const got=pick(st.imageDirs);
-    if(got){ st.image=got.path; st.imageCustom=got.dir===st.imageDirs[0]; }   // 题号专用图不做病房镜像
+    return sceneFiles.get(dir).map(name=>({path:`${dir}/${name}`,custom:index===0}));
+  });
+}
+async function loadScenePhoto(...sources){
+  for(const {path,custom} of sources.flatMap(sceneCandidates)){
+    if(!sceneDecodes.has(path)){
+      const img=new Image();
+      img.src=new URL(path.split('/').map(encodeURIComponent).join('/'),document.baseURI).href;
+      sceneDecodes.set(path,img.decode().then(()=>img.src,()=>null));
+    }
+    const url=await sceneDecodes.get(path);
+    if(url) return {url,custom};
   }
-  for(const st of CASE.stages){
-    const got=pick(st.imageDirs); if(got) st.image=got.path;
-    for(const q of st.questions){ const g=pick(q.imageDirs); if(g) q.image=g.path; }
-  }
-  if(CASE.review){ const got=pick(CASE.review.imageDirs); if(got) CASE.review.image=got.path; }
-  // CSS 变量里的相对路径会按样式表目录解析，所以传完整地址。
-  if(CASE.review?.image) document.getElementById('postopOverlay')?.style.setProperty('--postop-photo',`url("${new URL(CASE.review.image,document.baseURI).href}")`);
-})();
+  return null;
+}
 
 E.load(CASE);
 let S=E.state;
@@ -137,7 +146,12 @@ function renderQuestion(){
   $('#qType').textContent='主观题 · 请写出你的判断与处置';
   const inp=$('#qInput'); inp.value=''; inp.disabled=false;
   updateButtons();
+  resetQuizScroll();
   A.readQuestion(spokenQuestion(q));
+}
+function resetQuizScroll(){
+  $('.quiz-scroll').scrollTop=0;
+  $('.or-controls').scrollTop=0;
 }
 // 朗读只念题干，不念「考题 N」；事件题先念事件名（如「心律失常。」）。
 function spokenQuestion(q){ return (q.event?`${q.event}。`:'')+q.text; }
@@ -176,7 +190,7 @@ function updateButtons(){
 }
 function setFeedback(kind,html){
   const f=$('#qFeedback'); f.className='q-feedback show '+kind; f.innerHTML=html;
-  f.scrollIntoView({block:'nearest',behavior:'smooth'});
+  f.scrollIntoView({block:'nearest'});
 }
 function clearFeedback(){ $('#qFeedback').className='q-feedback'; }
 
@@ -366,7 +380,7 @@ function setPause(p){
 
 /* ---------------- 新手导览（首次进入显示一次） ---------------- */
 const TOUR=[
-  ['#monitor','监护仪','屏幕标出病例记录的时点；区间按原文显示，未记录的项目显示横线。'],
+  ['#monitor','监护仪','屏幕标出病例记录的时点。拖动右下角或点击 +／− 可调整大小，点击百分比恢复默认。'],
   ['#sideNav','病例 / 麻醉 / 检验 / 用药','随时调阅资料；带黄点的是当前节点最相关的资料。'],
   ['#quiz','当前考点','阅读情境，在倒计时内写出你的判断与处置。演示版用「模拟回答正确 / 错误」两个按钮判分。'],
   ['#timeline','节点进度',CASE.stages.map(st=>st.name).join(' → ')+'，当前节点高亮显示。'],
@@ -419,6 +433,7 @@ E.on('stage',({stage,index})=>{
     const times=steps.map(s=>s.time).filter(Boolean);
     $('#sceneCaption').textContent=times.length?`${stage.name} · ${times[0]} → ${times[times.length-1]}`:stage.scene;
     updateButtons();
+    resetQuizScroll();
     A.readQuestion(`${stage.name}。${stage.history}`);
   }
   // 入室时用当前模拟生命征铺满第一屏，此后保留同一块屏的连续轨迹。
@@ -488,61 +503,92 @@ const W={ecg:[],pleth:[],co2:[],paw:[]}, ph={c:0,r:0};
 let lastHeartRecord=null;
 const waveCfg=[{id:'#wEcg',k:'ecg',c:'#3ce57b',base:.68,amp:.5},{id:'#wPleth',k:'pleth',c:'#38d8ff',base:.78,amp:.6},{id:'#wCo2',k:'co2',c:'#ffd84d',base:.86,amp:.62},{id:'#wPaw',k:'paw',c:'#e8eef5',base:.86,amp:.7}];
 let sizes=[];
-// 背景可单独替换。设备外壳和实时屏幕作为一个整体随镜头移动。
+// 监护面板固定在左上角，独立于背景和镜头。
 const roomPlate=$('#roomPlate');
+const monitor=$('#monitor');
+const monitorSmaller=$('#monitorSmaller'), monitorLarger=$('#monitorLarger'), monitorReset=$('#monitorReset');
+const minMonitorZoom=80, maxMonitorZoom=165, monitorZoomStep=10;
+let monitorZoom=100, visibleMonitorZoom=100;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const roomPhotos=new Map();
-// 每个节点的底图路径由病例文件给出（按节点场景从现有图里自动选）。
-const photoPath=stage=>stage.image||'';
-function loadRoomPhoto(stage){
-  const path=photoPath(stage);
-  if(!roomPhotos.has(path)){
-    const img=new Image();
-    img.src=new URL(path,document.baseURI).href;
-    roomPhotos.set(path,img);
-  }
-  return roomPhotos.get(path);
-}
-let wantedPhoto='';
-function setRoomPhoto(stage,index,q){
-  // 题目可单独指定画面（表格备注「画面：…」），否则用节点底图。
-  const src=q?.image?q:stage, path=photoPath(src);
-  const img=loadRoomPhoto(src);
-  wantedPhoto=path;
-  // 等新图解码完再换底图；快速切换时只采用最后一次请求的图。
-  img.decode().then(()=>{
-    if(wantedPhoto===path) roomPlate.style.setProperty('--room-photo',`url("${img.src}")`);
-  }).catch(()=>{
-    if(wantedPhoto===path) roomPlate.style.removeProperty('--room-photo');
-    roomPhotos.delete(path);
-  });
-  const next=CASE.stages[index+1];
-  if(next) loadRoomPhoto(next);
-}
-// 每道题的画面与监护状态：备注「监护：未连接」时隐藏麻醉机和监护屏。
+let sceneRequest=0;
 function questionScene(stage,q){
   document.body.classList.toggle('monitor-off',q?.monitor===false);
-  setRoomPhoto(stage,S.stageIdx,q);
+  const request=++sceneRequest;
+  loadScenePhoto(q,stage).then(photo=>{
+    if(request!==sceneRequest) return;
+    roomPlate.classList.toggle('subject-right',!!photo&&CASE.id==='lmx-liver'&&q?.number===6);
+    if(photo) roomPlate.style.setProperty('--scene-photo',`url("${photo.url}")`);
+    else roomPlate.style.removeProperty('--scene-photo');
+  });
+  const next=CASE.stages[S.stageIdx+1];
+  if(next) void loadScenePhoto(next.questions[0],next);
 }
-if(CASE.stages[0]) loadRoomPhoto(CASE.stages[0]);
+if(CASE.stages[0]) void loadScenePhoto(CASE.stages[0].questions[0],CASE.stages[0]);
+if(CASE.review) loadScenePhoto(CASE.review).then(photo=>{
+  if(photo) $('#postopOverlay').style.setProperty('--postop-photo',`url("${photo.url}")`);
+});
 function layout(){
   const scene=$('#scene'), width=scene.clientWidth, height=scene.clientHeight;
   if(!width || !height) return;
+  const sceneBox=scene.getBoundingClientRect();
+  const desktop=matchMedia('(min-width:861px)').matches;
+  const limitRight=desktop?$('#quiz').getBoundingClientRect().left-sceneBox.left-16:width-8;
+  // 桌面为资料导航留出高度，同时给答题栏预留间距。
+  const maxWidth=limitRight-monitor.offsetLeft, maxHeight=height-monitor.offsetTop-(desktop?76:6);
+  const zoomLimit=Math.max(1,Math.min(maxMonitorZoom,
+    Math.floor(100*Math.min(maxWidth/monitor.offsetWidth,maxHeight/monitor.offsetHeight))));
+  const zoomFloor=Math.min(minMonitorZoom,zoomLimit);
+  visibleMonitorZoom=clamp(monitorZoom,zoomFloor,zoomLimit);
+  const scale=visibleMonitorZoom/100;
+  monitor.style.setProperty('--monitor-scale',scale);
+  monitorSmaller.disabled=visibleMonitorZoom<=zoomFloor;
+  monitorLarger.disabled=visibleMonitorZoom>=zoomLimit;
+  monitorReset.textContent=visibleMonitorZoom+'%';
+  monitorReset.setAttribute('aria-label','恢复默认大小，当前 '+monitorReset.textContent);
   // 监护面板固定在左上角：其他浮层（导航、事件横幅、手部动画）按面板的实际位置避让。
-  const s=scene.getBoundingClientRect(), m=$('#monitor').getBoundingClientRect();
+  const m=monitor.getBoundingClientRect();
   if(m.width){
     const root=document.documentElement.style;
-    root.setProperty('--or-safe-x',Math.ceil(m.right-s.left+16)+'px');
-    root.setProperty('--or-screen-bottom',Math.ceil(m.bottom-s.top+12)+'px');
+    root.setProperty('--or-safe-x',Math.ceil(m.right-sceneBox.left+16)+'px');
+    root.setProperty('--or-screen-bottom',Math.ceil(m.bottom-sceneBox.top+12)+'px');
   }
-  const d=Math.min(3,window.devicePixelRatio||1);
+  const d=Math.min(4,(window.devicePixelRatio||1)*Math.max(1,scale));
   sizes=waveCfg.map(c=>{
     const cv=$(c.id), w=cv.clientWidth, h=cv.clientHeight;
-    cv.width=Math.max(1,Math.round(w*d)); cv.height=Math.max(1,Math.round(h*d));
+    const pixelWidth=Math.max(1,Math.round(w*d)), pixelHeight=Math.max(1,Math.round(h*d));
+    if(cv.width!==pixelWidth) cv.width=pixelWidth;
+    if(cv.height!==pixelHeight) cv.height=pixelHeight;
     const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0);
     return {w,h,ctx};
   });
 }
+function setMonitorZoom(value){
+  monitorZoom=clamp(Math.round(value),minMonitorZoom,maxMonitorZoom);
+  layout();
+  drawWaves();
+}
+monitorSmaller.onclick=()=>setMonitorZoom(visibleMonitorZoom-monitorZoomStep);
+monitorLarger.onclick=()=>setMonitorZoom(visibleMonitorZoom+monitorZoomStep);
+monitorReset.onclick=()=>setMonitorZoom(100);
+const monitorResize=$('#monitorResize');
+let monitorDrag=null;
+monitorResize.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary) return;
+  e.preventDefault();
+  monitorResize.setPointerCapture(e.pointerId);
+  monitorDrag={x:e.clientX,y:e.clientY,width:monitor.offsetWidth,height:monitor.offsetHeight,zoom:visibleMonitorZoom};
+  monitor.classList.add('resizing');
+});
+monitorResize.addEventListener('pointermove',e=>{
+  if(!monitorDrag||!monitorResize.hasPointerCapture(e.pointerId)) return;
+  const {x,y,width,height,zoom}=monitorDrag;
+  const delta=((e.clientX-x)*width+(e.clientY-y)*height)/(width*width+height*height);
+  setMonitorZoom(zoom+delta*100);
+});
+monitorResize.addEventListener('lostpointercapture',()=>{
+  monitorDrag=null;
+  monitor.classList.remove('resizing');
+});
 function sampleWaves(dt){
   const v=S.cur||{};
   const alive=!S.over;
@@ -567,9 +613,12 @@ function drawWaves(){
     if((c.k==='co2'&&!S.capno)||(c.k==='paw'&&!(S.cur.paw>=2))) return;
     const arr=W[c.k]; if(arr.length<2) return;
     if((c.k==='ecg'&&!lastHeartRecord)||(c.k==='pleth'&&!S.record?.spo2)) return;
-    ctx.beginPath(); ctx.strokeStyle=c.c; ctx.lineWidth=1.7; ctx.shadowColor=c.c; ctx.shadowBlur=5;
+    ctx.beginPath();
     const st=w/300;
     for(let j=0;j<arr.length;j++){ const x=w-(arr.length-1-j)*st, y=h*c.base-arr[j]*h*c.amp; j?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    // 在浅色手术背景上保留波形轮廓。
+    ctx.strokeStyle='rgba(2,9,14,.82)'; ctx.lineWidth=3.5; ctx.stroke();
+    ctx.strokeStyle=c.c; ctx.lineWidth=1.7; ctx.shadowColor=c.c; ctx.shadowBlur=5;
     ctx.stroke(); ctx.shadowBlur=0;
   });
 }
@@ -581,9 +630,13 @@ function renderVitals(){
   $('#ecgLabel').textContent=rcd.hr==null&&lastHeartRecord
     ? `ECG 示意 · 上次 ${lastHeartRecord.at} · ${lastHeartRecord.hr}/min` : 'ECG Ⅱ · 示意';
   // 病程回放：同一格里有多个时点时，监护从第一个时点动态过渡到最后一个。
-  $('#monitorTime').textContent=rcd.playing?`病程回放 · ${rcd.at}（${rcd.from} → ${rcd.to}）`:rcd.at?'记录 · '+rcd.at:'病例监护';
-  $('#monitor').classList.toggle('replaying',!!rcd.playing);
-  $('#vHr').textContent=rcd.hr??'—';
+  const monitorTime=$('#monitorTime');
+  monitorTime.textContent=rcd.playing?`病程回放 · ${rcd.at}（${rcd.from} → ${rcd.to}）`:rcd.at?'记录 · '+rcd.at:'病例监护';
+  monitorTime.title=monitorTime.textContent;
+  monitor.classList.toggle('replaying',!!rcd.playing);
+  const heartRate=$('#vHr');
+  heartRate.textContent=rcd.hr??'—';
+  heartRate.classList.toggle('value-range',String(rcd.hr).includes('～'));
   $('#vSpo2').textContent=rcd.spo2??'—';
   $('#vBp').textContent=rcd.bp??'—';
   $('#vBp').classList.toggle('bp-range',String(rcd.bp).includes('～'));
@@ -600,7 +653,7 @@ function renderVitals(){
   const sc=$('#scene');
   sc.classList.toggle('lv2',al.level===2); sc.classList.toggle('lv3',al.level===3||S.over);
   sc.classList.toggle('esc',!!al.escalated); sc.classList.toggle('hypox',Number.isFinite(rcd.spo2)&&rcd.spo2<86);
-  const mon=$('#monitor'); ['lv1','lv2','lv3'].forEach(c=>mon.classList.toggle(c,c==='lv'+al.level||(S.over&&c==='lv3')));
+  ['lv1','lv2','lv3'].forEach(c=>monitor.classList.toggle(c,c==='lv'+al.level||(S.over&&c==='lv3')));
 }
 function renderClock(){
   const now=$('#tlNow'); if(now) now.textContent=hms(S.clock);
@@ -706,6 +759,8 @@ function startOperative(handoff){
   E.start(handoff);
 }
 const P=window.createPreop({...CASE.preop,total:CASE.totalQuestions},{
+  loadScenePhoto,
+  shiftSubject:stage=>CASE.id==='lmx-liver'&&stage.number===4,
   refreshDrawer,
   onStage(tab){
     closeDrawer(); preopTransition();
@@ -786,7 +841,9 @@ document.addEventListener('visibilitychange',()=>{
   if(manualPause||blockingOverlay()) return;
   E.setPaused(document.hidden);
 });
-new ResizeObserver(layout).observe($('#scene'));
+const sceneLayoutObserver=new ResizeObserver(layout);
+sceneLayoutObserver.observe($('#scene'));
+sceneLayoutObserver.observe(monitor);
 window.addEventListener('resize',()=>{ if(tourOn) showTourStep(); });
 $('#pauseBtn').onclick=()=>setPause(!manualPause);
 $('#resumeBtn').onclick=()=>setPause(false);
@@ -794,6 +851,7 @@ $('#tourNext').onclick=()=>{ A.click(); if(tourI<TOUR.length-1){ tourI++; showTo
 $('#tourSkip').onclick=()=>{ A.click(); endTour(); };
 document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
+  if(e.target.closest?.('.monitor-tools, [data-text-size]')) return;
   if(k==='escape' && $('#drawer').classList.contains('show')){ closeDrawer(); return; }
   if($('#postopOverlay').classList.contains('show')){
     if((e.ctrlKey||e.metaKey)&&k==='enter'){ e.preventDefault(); $('#postopSubmit').click(); }

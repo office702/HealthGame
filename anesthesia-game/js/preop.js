@@ -9,7 +9,7 @@
   // 音效（audio.js 未加载时静默跳过）
   const sfx = (name, ...args) => window.SimAudio?.[name]?.(...args);
 
-  function createPreop(config, { refreshDrawer, onStage, onHandoff, log }) {
+  function createPreop(config, { loadScenePhoto, shiftSubject, refreshDrawer, onStage, onHandoff, log }) {
     const byId = id => document.getElementById(id);
     const stages = config.stages;
     // 朗读只念题干，不念小标题和「考题 N」。
@@ -254,13 +254,15 @@
       const stage = currentStage();
       const backdrop = element('div', null, 'preop-backdrop-image');
       backdrop.dataset.location = stage.scene;
-      // 表格备注「画面：…」为这道题指定的图片，优先于节点场景图。
-      if (stage.image) {
-        // 题号文件夹的专用图按原样显示；节点默认图仍按场景规则处理（如病房图镜像）。
-        if (stage.imageCustom) backdrop.dataset.custom = '';
-        backdrop.style.backgroundImage = `url("${stage.image}")`;
-      }
       byId('preopBackdrop').replaceChildren(backdrop);
+      const shifted = shiftSubject(stage);
+      workspace.classList.toggle('subject-right', shifted);
+      loadScenePhoto(stage).then(photo => {
+        if (!photo || !backdrop.isConnected) return;
+        if (photo.custom) backdrop.dataset.custom = '';
+        backdrop.classList.toggle('subject-right', shifted);
+        backdrop.style.setProperty('--scene-photo', `url("${photo.url}")`);
+      });
       // 备注「示意图：人体」：画面中间显示示意图。
       const diagram = byId('preopDiagram');
       if (diagram) {
