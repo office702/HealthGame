@@ -43,15 +43,15 @@ function freshState(){
   return {
     running:false, paused:false, over:false, won:false, cause:'',
     stageIdx:-1, qIdx:-1, stage:null, questions:[], q:null,
-    qPhase:'idle',          // idle | ask | solved | revealed
+    qPhase:'idle',          // idle | ask | roundFeedback | solved | revealed
     qTimeLeft:0, selected:new Set(), eliminated:new Set(), wrongTried:new Set(),
     elapsed:0, stageElapsed:0, clock:0,
-    cur:{}, tgt:{}, record:null, capno:false, anesthetized:false, intubated:false,
+    cur:{}, tgt:{}, record:null, capno:false, capnoDemo:false, anesthetized:false, intubated:false,
     levels:{}, level:0, levelSince:0, escalated:false, alarmCd:0, resolved:{},
     beatAcc:0, breathAcc:0, critical:{spo2:0,map:0},
     reserve:100, score:0,
     checked:false, help:{state:'none',t:0}, helpUsed:false,
-    stats:[], cur_stat:null, log:[], timeline:[], dev:{}, marks:[], handoff:null,
+    stats:[], assessments:[], cur_stat:null, log:[], timeline:[], dev:{}, marks:[], handoff:null,
   };
 }
 function log(msg,lv='info'){
@@ -133,7 +133,7 @@ function startStage(i){
   const v={...st.vitals,...handoff?.vitals};
   if(st.randomize) st.randomize(v);
   KEYS.forEach(k=>{ S.cur[k]=v[k]; S.tgt[k]=v[k]; });
-  S.capno=st.capno;
+  S.capno=st.capno||!!(st.intubated&&S.capnoDemo);
   // 病例文件按节点标出麻醉 / 插管状态（麻醉诱导之后的节点为 true）。
   if('anesthetized' in st) S.anesthetized=!!st.anesthetized;
   if(st.intubated) S.intubated=true;
@@ -177,6 +177,7 @@ function addMark(label){
 }
 function finishQuestion(){
   S.cur_stat.qs.push(S.qStat);
+  S.assessments.push({number:S.q.number,...S.qStat});
 }
 function stageEvaluation(){
   const st=S.cur_stat, qs=st.qs;
@@ -236,7 +237,7 @@ function evalAlarms(dt){
   KEYS.forEach(k=>{
     const l=Number.isFinite(S.cur[k])?paramLevel(k,S.cur[k]):0;
     const prev=S.levels[k]||0;
-    if(prev>=1 && l===0 && S.qPhase!=='ask') S.resolved[k]=6;   // 已处理（6 秒内显示）
+    if(prev>=1 && l===0 && S.qPhase!=='ask' && S.qPhase!=='roundFeedback') S.resolved[k]=6;   // 已处理（6 秒内显示）
     S.levels[k]=l;
     if(S.resolved[k]>0) S.resolved[k]-=dt;
     if(l>0){ active.push({k,l,text:ALARM_TEXT[k](S.cur[k])}); lv=Math.max(lv,l); }
@@ -313,6 +314,11 @@ const Engine={
   start(handoff=null){ S.handoff=handoff; S.running=true; startStage(0); },
   tick,
   setPaused(p){ if(S) S.paused=p; },
+  setRoundFeedback(show){
+    if(!S.running||S.paused||S.qPhase!==(show?'ask':'roundFeedback')) return false;
+    S.qPhase=show?'roundFeedback':'ask';
+    return true;
+  },
 
   toggle(i){
     if(S.qPhase!=='ask'||S.eliminated.has(i)) return;
@@ -366,9 +372,7 @@ const Engine={
     if(text?.trim()) Engine.saveAnswer(text);
     if(q.type==='written'){
       if(correct){
-        S.qPhase='solved'; applyEffect(q.onSolve);
-        if(q.mark) addMark(q.mark);
-        S.score++; finishQuestion(); log('模拟通过：'+q.text,'ok');
+        Engine.completeWritten('',true);
       }else{
         S.qStat.wrong++; damage(12); emit('hit',12);
         log('模拟回答错误：'+q.text,'bad');
@@ -389,6 +393,21 @@ const Engine={
     const as=q.options[[...S.selected][0]].t;
     const r=Engine.submit();
     return Object.assign(r||{},{as});
+  },
+  completeWritten(text,simulated=false){
+    if(!S.running||S.paused||S.qPhase!=='ask'||S.q.type!=='written') return null;
+    if(text?.trim()) Engine.saveAnswer(text);
+    const q=S.q;
+    S.qStat.simulated=simulated;
+    S.qPhase='solved'; applyEffect(q.onSolve);
+    if(q.mark) addMark(q.mark);
+    S.score++; finishQuestion();
+    log((simulated?'模拟通过：':'已完成练习：')+q.text,'ok');
+    return q;
+  },
+  confirmAirway(){
+    if(!S?.running||S.over) return;
+    S.intubated=S.anesthetized=S.capno=S.capnoDemo=true;
   },
   saveAnswer(text){
     if(!S.running||S.paused||S.qPhase!=='ask') return;

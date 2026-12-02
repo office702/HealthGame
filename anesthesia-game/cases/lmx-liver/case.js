@@ -636,6 +636,12 @@ window.CASE_DATA = {
   "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/q02-ASA分级": [
    "q02-asa-assessment-alt.png"
   ],
+  "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/气道评估-张口": [
+   "患者张口.webp"
+  ],
+  "assets/scenes/lmx-liver/1-术前/1-病例浏览与床旁访视/气道评估-闭口后仰": [
+   "患者闭口后仰.webp"
+  ],
   "assets/scenes/lmx-liver/1-术前/2-麻醉前准备": [
    "node-02-empty-or-alt.png",
    "node-02-empty-or-v3.png",
@@ -647,6 +653,9 @@ window.CASE_DATA = {
   ],
   "assets/scenes/lmx-liver/1-术前/2-麻醉前准备/q04-麻醉管理要点": [
    "q04-anesthesia-setup-alt.png"
+  ],
+  "assets/scenes/lmx-liver/1-术前/麻醉计划制定与确认": [
+   "办公室投影讨论.webp"
   ],
   "assets/scenes/lmx-liver/2-术中/1-入室与三方核查": [
    "entry.png",
@@ -660,6 +669,9 @@ window.CASE_DATA = {
    "q06-monitor-setup-alt.png",
    "q06-monitor-setup.png"
   ],
+  "assets/scenes/lmx-liver/2-术中/1-入室与三方核查/监护已连接": [
+   "连接监护-实体屏.webp"
+  ],
   "assets/scenes/lmx-liver/2-术中/2-麻醉诱导": [
    "induction.png",
    "node-04-post-intubation-alt.png",
@@ -669,10 +681,22 @@ window.CASE_DATA = {
    "q07-induction-drugs-alt.png",
    "q07-intubation-pov-alt.png"
   ],
+  "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/可视喉镜与监护": [
+   "可视喉镜与监护.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/可视喉镜插管": [
+   "可视喉镜插管.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/导管固定与通气": [
+   "插管完成.webp"
+  ],
   "assets/scenes/lmx-liver/2-术中/3-手术开始": [
    "node-05-surgery-wide-alt.png",
    "node-05-surgery-wide-v3.png",
    "surgery.png"
+  ],
+  "assets/scenes/lmx-liver/2-术中/3-手术开始/切皮前核查": [
+   "切皮前核查.webp"
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压": [
    "bloodloss.png",
@@ -689,6 +713,15 @@ window.CASE_DATA = {
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压/q10-血气分析": [
    "q10-blood-gas-alt.png"
+  ],
+  "assets/scenes/lmx-liver/2-术中/4-第一次低血压/开腹出血现场": [
+   "第一次低血压-纱布血迹.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/4-第一次低血压/开腹术中": [
+   "第一次低血压.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/4-第一次低血压/微量泵参考": [
+   "微量泵.webp"
   ],
   "assets/scenes/lmx-liver/2-术中/5-第二次低血压": [
    "node-07-second-hypotension-alt.png",
@@ -710,6 +743,15 @@ window.CASE_DATA = {
   "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q15-自体血回输": [
    "q15-cell-salvage-alt.png"
   ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/创面渗血": [
+   "第二次低血压.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/持续渗血现场": [
+   "第二次低血压-纱布血迹.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/自体血回收参考": [
+   "自体血回收设备.webp"
+  ],
   "assets/scenes/lmx-liver/3-术后/1-术后随访与复盘": [
    "node-08-postop-icu-alt.png",
    "node-08-postop-icu-v3.png",
@@ -728,6 +770,6 @@ window.CASE_DATA = {
  "source": {
   "file": "案例信息填写表_右半肝切除.xlsx",
   "sheet": "院方填写模板",
-  "parsedAt": "2026-11-26T11:36:50"
+  "parsedAt": "2026-12-02T10:34:05"
  }
 };

@@ -573,8 +573,10 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border-radius:4px;border:1
   26%,57%{opacity:1;transform:translateY(8%) rotate(var(--turn))}
   70%{opacity:1;transform:translateY(17%)}
 }
-/* 场景照片整张铺满；监护仪是左上角的独立面板，不再叠加麻醉机外壳。 */
-.room-plate{position:absolute;inset:0;background:#162e39 var(--scene-photo,none) center / cover no-repeat}
+/* 场景照片和实体设备显示随镜头一起移动。患者读数另在左上角显示。 */
+.room-plate{position:absolute;inset:0;background:#162e39 var(--scene-photo,none) var(--room-photo-x,50%) center / cover no-repeat}
+.scene-monitors{position:absolute;inset:0;pointer-events:none}
+.scene-monitors canvas{position:absolute;top:0;left:0;transform-origin:0 0;opacity:.96}
 @media(min-width:861px){
   .room-plate.subject-right{--subject-shift:clamp(150px,21vw,390px)}
   /* 主图偏右放置，左侧用同一照片的柔化背景过渡到监护区。 */
@@ -592,6 +594,11 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border-radius:4px;border:1
 /* 窄屏术中画面很矮、监护仪贴着左缘：缩小幅度，并以监护仪附近为缩放中心，保证屏幕不被裁掉。 */
 @media(max-width:860px){
   #sceneCam{--cam-x:2.5px;--cam-y:2px;--cam-r:.16deg;--cam-t:.6px;--cam-zoom:1.06}
+}
+@media(max-width:520px){
+  .room-plate[data-monitor-scene]{--room-photo-x:14%}
+  #scene:has(.room-plate[data-monitor-scene]) #monitor{width:clamp(210px,56%,280px)}
+  #scene:has(.room-plate[data-monitor-scene]) .event-banner{top:auto;bottom:6px}
 }
 #scene .vignette{background:radial-gradient(ellipse at center,transparent 68%,rgba(18,32,39,.15))}
 /* 监护仪固定在场景左上角，持续显示（不随镜头晃动、不随场景照片变化）。 */

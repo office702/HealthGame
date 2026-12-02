@@ -255,8 +255,16 @@ const Audio={
     Audio._listeners.forEach(fn => { try{ fn(active, text); }catch(e){} });
   },
 
-  say(text,who){
-    return Audio.speak(text,{who, rate:{surgeon:1.15,senior:1.0}[who]||1.08, pitch:{surgeon:0.85,senior:0.8}[who]||1.1});
+  say(text,who,onEnd){
+    return Audio.speak(text,{who, onEnd, rate:{surgeon:1.15,senior:1.0}[who]||1.08, pitch:{surgeon:0.85,senior:0.8}[who]||1.1});
+  },
+
+  saySequence(lines){
+    const play = index => {
+      const line = lines[index];
+      if(line) Audio.say(line.text,line.who,()=>play(index+1));
+    };
+    play(0);
   },
 
   readQuestion(text){
@@ -265,9 +273,10 @@ const Audio={
     return Audio.speak(clean,{who:'examiner', rate:1.05, pitch:1.0, isQuestion:true});
   },
 
-  speak(text, {who='examiner', rate=1.05, pitch=1.0, volume=1.0, isQuestion=false}={}){
+  speak(text, {who='examiner', rate=1.05, pitch=1.0, volume=1.0, isQuestion=false, onEnd}={}){
     if(muted || !Audio.speechOn || !window.speechSynthesis) return false;
     clearTimeout(Audio._speechTimer);
+    Audio._activeUtterance = null;
     try{ speechSynthesis.cancel(); }catch(e){}
 
     if(!text || !text.trim()){
@@ -284,6 +293,7 @@ const Audio={
     u.volume = volume;
 
     u.onstart = () => {
+      if(Audio._activeUtterance !== u) return;
       Audio._speaking = true;
       Audio._emitSpeech(true, text);
     };
@@ -292,6 +302,7 @@ const Audio={
         Audio._activeUtterance = null;
         Audio._speaking = false;
         Audio._emitSpeech(false, text);
+        onEnd?.();
       }
     };
     u.onerror = (e) => {
