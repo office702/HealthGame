@@ -4,6 +4,6 @@ window.CASE_INDEX = [
   "id": "lmx-liver",
   "surgery": "右半肝切除 + 肝内结石取出 + 胆肠吻合口切除重建术",
   "questions": 16,
-  "version": "486bfacc079a"
+  "version": "ccd181d7d4f6"
  }
 ];

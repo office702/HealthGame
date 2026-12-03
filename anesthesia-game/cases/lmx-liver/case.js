@@ -690,6 +690,9 @@ window.CASE_DATA = {
   "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/导管固定与通气": [
    "插管完成.webp"
   ],
+  "assets/scenes/lmx-liver/2-术中/2-麻醉诱导/导管固定与通气-体位修正": [
+   "插管完成-体位修正.webp"
+  ],
   "assets/scenes/lmx-liver/2-术中/3-手术开始": [
    "node-05-surgery-wide-alt.png",
    "node-05-surgery-wide-v3.png",
@@ -719,6 +722,9 @@ window.CASE_DATA = {
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压/开腹术中": [
    "第一次低血压.webp"
+  ],
+  "assets/scenes/lmx-liver/2-术中/4-第一次低血压/开腹术野": [
+   "第一次低血压-腹部切口.webp"
   ],
   "assets/scenes/lmx-liver/2-术中/4-第一次低血压/微量泵参考": [
    "微量泵.webp"
@@ -770,6 +776,6 @@ window.CASE_DATA = {
  "source": {
   "file": "案例信息填写表_右半肝切除.xlsx",
   "sheet": "院方填写模板",
-  "parsedAt": "2026-12-02T10:34:05"
+  "parsedAt": "2026-12-02T11:39:40"
  }
 };

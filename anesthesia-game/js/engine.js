@@ -43,7 +43,7 @@ function freshState(){
   return {
     running:false, paused:false, over:false, won:false, cause:'',
     stageIdx:-1, qIdx:-1, stage:null, questions:[], q:null,
-    qPhase:'idle',          // idle | ask | roundFeedback | solved | revealed
+    qPhase:'idle',          // idle | ask | decision | roundFeedback | solved | revealed
     qTimeLeft:0, selected:new Set(), eliminated:new Set(), wrongTried:new Set(),
     elapsed:0, stageElapsed:0, clock:0,
     cur:{}, tgt:{}, record:null, capno:false, capnoDemo:false, anesthetized:false, intubated:false,
@@ -194,7 +194,7 @@ function stageEvaluation(){
 
 /* ---------------- 每帧 ---------------- */
 function tick(dt){
-  if(!S||!S.running||S.paused||S.over) return;
+  if(!S||!S.running||S.paused||S.over||S.qPhase==='decision') return;
   S.elapsed+=dt; S.stageElapsed+=dt; S.clock+=dt;
 
   // 未答对前病情持续恶化（延误后果）
@@ -317,6 +317,11 @@ const Engine={
   setRoundFeedback(show){
     if(!S.running||S.paused||S.qPhase!==(show?'ask':'roundFeedback')) return false;
     S.qPhase=show?'roundFeedback':'ask';
+    return true;
+  },
+  setDecisionRehearsal(show){
+    if(!S.running||S.paused||S.over||S.qPhase!==(show?'ask':'decision')) return false;
+    S.qPhase=show?'decision':'ask';
     return true;
   },
 

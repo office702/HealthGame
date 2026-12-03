@@ -6,7 +6,7 @@
 <title>临床镜像 · 麻醉教学模拟</title>
 <script src="js/text-size.js?v=20261126_01"></script>
 <link rel="stylesheet" href="css/app.css?v=20261202_04">
-<link rel="stylesheet" href="css/preop.css?v=20261202_01">
+<link rel="stylesheet" href="css/preop.css?v=20261202_08">
 </head>
 <body data-phase="preop">
 
@@ -174,6 +174,7 @@
     <div class="quiz-scroll">
       <p class="visit-speaker" id="qSpeaker" hidden>带教老师</p>
       <div class="q-text" id="qText"></div>
+      <section id="firstHypotensionDrill" class="decision-drill" aria-label="第一次低血压处置演练" hidden></section>
       <!-- 现场情况：案例信息填写表「场景与状态信息」列（每道题一行） -->
       <details class="q-scene" id="qScene" hidden><summary>现场情况</summary><p></p></details>
       <!-- 没有考题的节点（如手术开始）：按时间点列出手术进程 -->
@@ -291,11 +292,17 @@
     </div>
     <div class="end-body">
       <section id="learningReview" class="learning-review" hidden></section>
-      <p class="ans clinical-copy" id="postopReference" role="status" hidden></p>
-      <div class="end-grid">
-        <div><h4>节点评价</h4><div id="endStages"></div></div>
-        <div><h4>处置复盘</h4><div class="end-log" id="endLog"></div></div>
-      </div>
+      <details class="review-detail" id="postopReferenceDetails" hidden>
+        <summary>院方参考答案</summary>
+        <p class="ans clinical-copy" id="postopReference"></p>
+      </details>
+      <details class="review-detail" id="endProcess">
+        <summary id="endProcessSummary">节点评价与操作记录</summary>
+        <div class="end-grid">
+          <div><h4>节点评价</h4><div id="endStages"></div></div>
+          <div><h4>处置复盘</h4><div class="end-log" id="endLog"></div></div>
+        </div>
+      </details>
       <div id="endAnswers"></div>
     </div>
     <div class="card-btns"><button class="btn primary" id="endRestart">↺ 重新考核</button><button class="btn ghost" id="endClose">查看界面</button></div>
@@ -347,8 +354,8 @@
 <script src="cases/lmx-liver/visit-pilot.js?v=20261201_04"></script>
 <script src="cases/lmx-liver/plan-pilot.js?v=20261201_01"></script>
 <script src="cases/lmx-liver/entry-pilot.js?v=20261202_05"></script>
-<script src="cases/lmx-liver/operative-pilot.js?v=20261202_06"></script>
+<script src="cases/lmx-liver/operative-pilot.js?v=20261202_10"></script>
 <script src="js/case-loader.js?v=20261125_01"
-  data-scripts="js/audio.js?v=20261201_04,js/engine.js?v=20261202_06,js/preop.js?v=20261202_06,js/operative-teaching.js?v=20261202_06,js/scene-monitors.js?v=20261202_03,js/ui.js?v=20261202_06"></script>
+  data-scripts="js/audio.js?v=20261201_04,js/engine.js?v=20261202_08,js/preop.js?v=20261202_06,js/operative-teaching.js?v=20261202_06,js/scene-monitors.js?v=20261202_03,js/ability-review.js?v=20261202_07,js/decision-drill.js?v=20261202_09,js/ui.js?v=20261202_09"></script>
 </body>
 </html>

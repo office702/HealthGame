@@ -59,6 +59,23 @@ const operativeTeaching=window.createOperativeTeaching(operativePilot,{
   escapeHTML, notify:toast, loadScenePhoto,
   questionByNumber:number=>CASE.stages.flatMap(stage=>stage.questions).find(q=>q.number===number),
 });
+const drillPanel=$('#firstHypotensionDrill');
+const decisionDrill=window.createDecisionDrill(drillPanel,operativePilot?.firstHypotension,{
+  setActive(show){
+    if(submitMode!=='submit'||!E.setDecisionRehearsal(show)) return false;
+    A.stopSpeech();
+    $('#quiz').classList.toggle('decision-running',show);
+    updateButtons();
+    return true;
+  },
+  refreshVitals(){
+    for(const wave of Object.values(W)) wave.length=0;
+    renderVitals();
+  },
+  alarm:(level)=>A.alarm(level),
+});
+const displayedRecord=()=>decisionDrill.frame?.record||S.record;
+const displayedAlarm=()=>decisionDrill.frame?.alarm||S.alarm;
 const hasTeaching=q=>!!(checkFor(q)||prepFor(q)||operativeTeaching.lesson(q));
 let preIncisionPending=false;
 const checkFor=q=>entryPilot && q?.number===entryPilot.check.number ? entryPilot.check : null;
@@ -230,6 +247,8 @@ function concealCaseContext(q){
 function renderQuestion(){
   const q=S.q; if(!q) return;
   $('#quiz').classList.remove('reading');
+  $('#quiz').classList.remove('decision-running');
+  decisionDrill.render(q);
   const prep=prepFor(q);
   $('#quizHeading').textContent=prep?prep.title:'当前考点';
   $('#sceneCaption').textContent=prep?prep.title:S.stage.scene;
@@ -241,11 +260,11 @@ function renderQuestion(){
   const prev=S.qIdx>0?S.questions[S.qIdx-1].scene:null, scene=$('#qScene');
   scene.hidden=!q.scene; scene.querySelector('p').textContent=q.scene||'';
   if(operativeTeaching.lesson(q)&&q.number===7) scene.querySelector('p').textContent='诱导前准备已核对。请选择用药，再进入剂量追问和插管回放。';
-  scene.open=!!q.scene&&q.scene!==prev;
+  scene.open=!!q.scene&&q.scene!==prev&&!decisionDrill.available;
   scene.classList.toggle('changed',!!q.scene&&!!prev&&q.scene!==prev);
   $('#qProgress').hidden=true;
   const context=$('#qContext');
-  context.hidden=!q.context||concealCaseContext(q); context.open=!context.hidden&&!checkFor(q);
+  context.hidden=!q.context||concealCaseContext(q); context.open=!context.hidden&&!checkFor(q)&&!decisionDrill.available;
   context.querySelector('p').textContent=q.context||'';
   if($('.sidenav button[data-tab=prep].on')) closeDrawer();
   renderEntryTeaching(q);
@@ -297,6 +316,7 @@ function progressSteps(text){
 function updateButtons(){
   const ok=$('#okBtn'), bad=$('#badBtn'), inp=$('#qInput');
   const canSubmit=submitMode==='submit'&&S.qPhase==='ask';
+  drillPanel.hidden=!decisionDrill.available||S.qPhase!=='decision'&&!canSubmit;
   $('#prepNav').disabled=$('#prepOpen').disabled=!canSubmit;
   const submit=$('#entrySubmit');
   submit.hidden=!canSubmit||!hasTeaching(S.q);
@@ -308,6 +328,10 @@ function updateButtons(){
   if(S.qPhase==='reading'){
     ok.disabled=false; ok.querySelector('span').textContent=preIncisionPending?'核查完成，开始手术 →':`进入${CASE.stages[S.stageIdx+1]?.name||'下一节点'} →`;
     bad.style.display='none'; return;
+  }
+  if(S.qPhase==='decision'){
+    ok.disabled=bad.disabled=inp.disabled=true;
+    return;
   }
   if(S.qPhase==='roundFeedback'){
     ok.disabled=false;
@@ -436,7 +460,7 @@ function advanceOperativeRound(){
   speakOperativeQuestion();
 }
 function onAnswer(correct){
-  if(S.over||S.paused||!S.running) return;
+  if(S.over||S.paused||!S.running||S.qPhase==='decision') return;
   A.stopSpeech();
   if(S.qPhase==='reading'){
     if(preIncisionPending){
@@ -551,17 +575,22 @@ function showEnd(win){
   const card=$('#endCard'); card.classList.toggle('fail',!win);
   const avg=S.stats.length?Math.round(S.stats.reduce((a,s)=>a+s.total,0)/S.stats.length):0;
   const grade=!win?'F':avg>=90?'A':avg>=75?'B':avg>=60?'C':'D';
-  $('#endEyebrow').textContent=win&&operativePilot?'病例学习结果':win?'考核结果 · 通过':'考核结果 · 未通过';
-  $('#endTitle').textContent=win?'已完成术后复盘':'本次练习结束';
-  $('#endSub').textContent=win
+  const ability=win&&operativePilot&&!$('#learningReview').hidden;
+  $('#endOverlay').toggleAttribute('data-ability',!!ability);
+  $('#endEyebrow').textContent=ability?'术后复盘':win?'考核结果 · 通过':'考核结果 · 未通过';
+  $('#endTitle').textContent=ability?'能力评估结论':win?'已完成术后复盘':'本次练习结束';
+  $('#endSub').textContent=ability?'':win
     ?`已完成 ${CASE.totalQuestions} 道题。术中节点综合得分 ${avg}。`
     :`${S.cause}。在「${S.stage.name}」节点发生。下方公布全部节点的参考答案。`;
   const g=$('#endGrade'); g.textContent=grade; g.className='grade '+grade;
+  g.hidden=!!ability;
+  $('#endProcess').open=!ability;
+  $('#endProcessSummary').textContent=ability?`术中节点评价与操作记录 · ${avg} 分 · ${grade} 级`:'节点评价与操作记录';
   $('#endStages').innerHTML=(S.stats.length?S.stats.map(s=>`<div class="srow"><span>${s.stage}</span><small>${hms(s.startClock)} → ${hms(s.endClock)}</small><span class="g grade-${s.grade}" style="color:${s.grade==='A'?'var(--teal)':s.grade==='B'?'#8ce8ff':s.grade==='C'?'var(--gold)':'var(--red)'}">${s.grade}</span></div>`).join(''):'<div class="srow"><span>未完成任何节点</span></div>')
     + (S.stats.length?`<div style="margin-top:10px">${bars({speed:avgOf('speed'),acc:avgOf('acc'),stable:avgOf('stable'),total:avg})}</div>`:'');
   $('#endLog').replaceChildren(...[...preopLog,...S.log.slice().reverse()].map(logRow));
   $('#endAnswers').innerHTML=win?'':`<h4>全部节点参考答案</h4><div class="eval-answers">${stageAnswers()}</div>`;
-  $('#postopReference').hidden=!win;
+  $('#postopReferenceDetails').hidden=!win;
   overlay('#endOverlay',true); animateBars(card);
   card.querySelector('.end-body').scrollTop=0;
 }
@@ -607,21 +636,7 @@ function renderLearningReview(reviewAnswer){
     rows.push({number:q.number,label:q.event||q.text,points,simulated:result?.simulated,timedOut:result?.timedOut,reply});
   }
   const entries=rows.filter(row=>row.points.length);
-  const total=entries.reduce((count,row)=>count+row.points.length,0);
-  const matched=entries.reduce((count,row)=>count+row.points.filter(([,hit])=>hit).length,0);
-  const score=Math.round(matched/total*100);
-  const priority=entries.filter(row=>row.reply&&!row.simulated).flatMap(row=>row.points.filter(([,hit])=>!hit).map(([text,number])=>({text,number:row.number}))).slice(0,5);
-  const review=$('#learningReview');
-  review.innerHTML=`<h3>学员作答复盘</h3><p>本地得分点 ${matched} / ${total} · ${score} / 100</p>
-    <p>预设条目核对。模拟通过、超时和未匹配的条目计为待复核。</p>
-    ${priority.length?`<h4>优先补充</h4><ul>${priority.map(({text,number})=>`<li>第 ${number} 题 · ${escapeHTML(text)}</li>`).join('')}</ul>`:''}
-    <details><summary>逐题得分与待复核项</summary>${entries.map(row=>{
-      const hits=row.points.filter(([,hit])=>hit).length;
-      const status=row.simulated?' · 模拟':row.timedOut?' · 超时':'';
-      return `<details><summary>第 ${row.number} 题 · ${escapeHTML(row.label)} · ${hits} / ${row.points.length}${status}</summary>
-        <ul>${row.points.map(([label,hit])=>`<li class="${hit?'':'pending'}">${hit?'已匹配':'待复核'} · ${escapeHTML(label)}</li>`).join('')}</ul></details>`;
-    }).join('')}</details>`;
-  review.hidden=false;
+  window.renderAbilityReview($('#learningReview'),entries,CASE.totalQuestions,escapeHTML);
 }
 $('#postopSubmit').onclick=()=>{
   A.stopSpeech();
@@ -630,8 +645,8 @@ $('#postopSubmit').onclick=()=>{
   if(!answer){ $('#postopStatus').textContent='请先填写复盘意见。'; input.focus(); return; }
   if(!E.completeReview(answer)) return;
   const reference=$('#postopReference');
-  reference.textContent='院方参考答案\n'+CASE.review.reference;
-  reference.hidden=false; input.disabled=true;
+  reference.textContent=CASE.review.reference;
+  input.disabled=true;
   renderLearningReview(answer);
   $('#postopSubmit').disabled=$('[data-voice-for="postopAnswer"]').disabled=true;
   overlay('#postopOverlay',false); showEnd(true);
@@ -717,7 +732,7 @@ function renderHistory(stage,index,speakNow=true){
   const scene=$('#qScene');
   scene.hidden=!stage.intro||preIncisionPending; scene.open=true; scene.classList.remove('changed');
   scene.querySelector('p').textContent=stage.intro||'';
-  for(const id of ['#qSpeaker','#qContext','#operativeTeaching','#entryDialogue','#prepSummary','#prepNav']) $(id).hidden=true;
+  for(const id of ['#qSpeaker','#qContext','#operativeTeaching','#firstHypotensionDrill','#entryDialogue','#prepSummary','#prepNav']) $(id).hidden=true;
   const steps=preIncisionPending?[{text:operativePilot.preIncision}]:progressSteps(stage.history);
   const list=$('#qProgress');
   list.innerHTML=steps.map((s,i)=>`<li style="--i:${i}">${s.time?`<time>${escapeHTML(s.time)}</time>`:''}<p>${escapeHTML(s.text)}</p></li>`).join('');
@@ -928,10 +943,10 @@ monitorResize.addEventListener('lostpointercapture',()=>{
   monitor.classList.remove('resizing');
 });
 function sampleWaves(dt){
-  const v=S.cur||{};
+  const v=decisionDrill.frame?.vitals||S.cur;
   const alive=!S.over;
   // 范围只用于驱动示意波形，屏上的数字始终显示院方原始范围。
-  const rate=parseFloat(S.record?.hr??lastHeartRecord?.hr);
+  const rate=parseFloat(displayedRecord()?.hr??lastHeartRecord?.hr);
   const breaths=v.rr|| (S.capnoDemo?13:0);
   if(!S.paused && S.running){ ph.c=(ph.c+dt*(rate||0)/60)%1; ph.r=(ph.r+dt*breaths/60)%1; }
   const tachy=!!operativePilot&&S.q?.number===13&&S.qPhase==='ask';
@@ -956,7 +971,7 @@ function drawWaves(){
     const abp=c.k==='paw'&&arterialWave();
     if((c.k==='co2'&&!S.capno)||(c.k==='paw'&&!abp&&!(S.cur.paw>=2))) return;
     const arr=W[abp?'abp':c.k]; if(arr.length<2) return;
-    if((c.k==='ecg'&&!lastHeartRecord)||(c.k==='pleth'&&!S.record?.spo2&&!(arterialWave()&&lastOxygenRecord))) return;
+    if((c.k==='ecg'&&!lastHeartRecord)||(c.k==='pleth'&&!displayedRecord()?.spo2&&!(arterialWave()&&lastOxygenRecord))) return;
     ctx.beginPath();
     const st=w/300;
     for(let j=0;j<arr.length;j++){ const x=w-(arr.length-1-j)*st, y=h*c.base-arr[j]*h*c.amp; j?ctx.lineTo(x,y):ctx.moveTo(x,y); }
@@ -969,15 +984,17 @@ function drawWaves(){
 
 /* ---------------- 每帧刷新 ---------------- */
 function renderVitals(){
-  const rcd=S.record||{};
-  if(rcd.hr!=null) lastHeartRecord=rcd;
-  if(rcd.spo2!=null) lastOxygenRecord=rcd;
-  if(rcd.bp!=null) lastPressureRecord=rcd;
+  const preview=decisionDrill.frame, rcd=displayedRecord()||{};
+  if(!preview){
+    if(rcd.hr!=null) lastHeartRecord=rcd;
+    if(rcd.spo2!=null) lastOxygenRecord=rcd;
+    if(rcd.bp!=null) lastPressureRecord=rcd;
+  }
   $('#ecgLabel').textContent=rcd.hr==null&&lastHeartRecord
     ? `ECG 示意 · 上次 ${lastHeartRecord.at} · ${lastHeartRecord.hr}/min` : 'ECG Ⅱ · 示意';
   // 病程回放：同一格里有多个时点时，监护从第一个时点动态过渡到最后一个。
   const monitorTime=$('#monitorTime');
-  monitorTime.textContent=rcd.playing?`病程回放 · ${rcd.at}（${rcd.from} → ${rcd.to}）`:rcd.at?'记录 · '+rcd.at:'病例监护';
+  monitorTime.textContent=preview?rcd.at:rcd.playing?`病程回放 · ${rcd.at}（${rcd.from} → ${rcd.to}）`:rcd.at?'记录 · '+rcd.at:'病例监护';
   monitorTime.title=monitorTime.textContent;
   monitor.classList.toggle('replaying',!!rcd.playing);
   const heartRate=$('#vHr');
@@ -1006,13 +1023,13 @@ function renderVitals(){
   $('#pressureUnit').textContent=abp?'':'cmH₂O';
   if(abp) $('#vPaw').textContent='';
   $$('.vrow').forEach(r=>{
-    const k=r.dataset.k, l=S.levels[k]||0;
+    const k=r.dataset.k, l=(preview?preview.levels?.[k]:S.levels[k])||0;
     r.classList.remove('lv1','lv2','lv3','resolved');
-    if(l) r.classList.add('lv'+l); else if(S.resolved[k]>0) r.classList.add('resolved');
+    if(l) r.classList.add('lv'+l); else if(!preview&&S.resolved[k]>0) r.classList.add('resolved');
   });
-  const al=S.alarm||{level:0,items:[]};
+  const al=displayedAlarm()||{level:0,items:[]};
   const ma=$('#monAlarm'); ma.className='mon-alarm lv'+al.level;
-  ma.textContent=al.level?al.items.map(a=>a.text).join(' · '):'病例回放';
+  ma.textContent=al.level?al.items.map(a=>a.text).join(' · '):preview?'演练监护':'病例回放';
   const sc=$('#scene');
   sc.classList.toggle('lv2',al.level===2); sc.classList.toggle('lv3',al.level===3||S.over);
   sc.classList.toggle('esc',!!al.escalated); sc.classList.toggle('hypox',Number.isFinite(rcd.spo2)&&rcd.spo2<86);
@@ -1021,7 +1038,11 @@ function renderVitals(){
 function renderClock(){
   const now=$('#tlNow'); if(now) now.textContent=hms(S.clock);
   const qt=$('#qTimer');
-  if(S.qPhase==='roundFeedback'){
+  if(S.qPhase==='decision'){
+    qt.className='qtimer idle';
+    $('#qTime').textContent='演练中';
+    $('#qBar').style.width='0%';
+  } else if(S.qPhase==='roundFeedback'){
     qt.className='qtimer idle';
     $('#qTime').textContent='查看反馈';
   } else if(S.qPhase==='ask'){
@@ -1044,14 +1065,15 @@ function loop(now){
   requestAnimationFrame(loop);
   if(document.body.dataset.phase==='preop'){ drawPreopDust(dt); return; }
   E.tick(dt);
+  if(!S.paused) decisionDrill.tick(dt);
   if(!S.paused && !S.won) sampleWaves(dt);
   drawWaves();
   sceneMonitors.draw(now,{
     powered:S.stageIdx>=0&&S.q?.monitor!==false,
-    severity:S.over?3:S.alarm?.level??0,
+    severity:S.over?3:displayedAlarm()?.level??0,
     waves:{
       ecg:lastHeartRecord?W.ecg:null,
-      pleth:S.record?.spo2!=null||(arterialWave()&&lastOxygenRecord)?W.pleth:null,
+      pleth:displayedRecord()?.spo2!=null||(arterialWave()&&lastOxygenRecord)?W.pleth:null,
       co2:S.capno?W.co2:null,
       abp:arterialWave()?W.abp:null,
       paw:S.cur.paw>=2?W.paw:null,

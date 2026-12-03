@@ -293,13 +293,40 @@ body[data-phase=operative] #prepNav{width:auto;min-width:60px;padding-inline:7px
 #endCard{display:flex;flex-direction:column;overflow:hidden}
 #endCard :is(.eval-head,.card-btns){flex:none}
 .end-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:4px}
-.end-body :is(.learning-review,#postopReference){margin-bottom:12px}
-.learning-review{border:1px solid var(--line);border-radius:10px;padding:12px}
+.end-body > *+*{margin-top:10px}
+.learning-review{font-size:.9375rem;line-height:1.5}
+.ability-summary{border:1px solid var(--line2);border-radius:12px;padding:14px;background:#0b2934}
+.ability-status{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 10px}
+.ability-status h3{font-size:1.125rem}
+.ability-status span,.ability-method{font-size:.8125rem;color:var(--muted)}
+.ability-summary dl{display:grid;gap:6px;margin:10px 0}
+.ability-summary dl div{display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px}
+.ability-summary dt{font-weight:650;color:var(--teal)}
+.ability-summary dd{margin:0;overflow-wrap:anywhere}
+.ability-summary p{margin-top:4px}
+.review-detail{border:1px solid var(--line);border-radius:9px;padding:7px 11px}
+.review-detail summary{cursor:pointer;color:var(--teal)}
+.review-detail[open]>summary{margin-bottom:6px}
 .learning-review details{margin-top:10px}
 .learning-review summary{cursor:pointer;color:var(--teal)}
 .learning-review ul{padding-left:1.35em;margin:5px 0;font-size:.875rem}
 .learning-review .pending{color:var(--gold)}
+.decision-drill{margin:10px 0;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:#0b2934;font-size:.9375rem;line-height:1.5}
+.decision-drill h3{font-size:1rem}
+.decision-drill h4{color:var(--teal);font-size:.9375rem}
+.decision-drill p{margin:5px 0}
+.decision-drill .btn{width:100%;min-height:38px;height:auto;justify-content:flex-start;margin:4px 0;padding:7px 9px;white-space:normal;text-align:left}
+.decision-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.decision-time{color:var(--gold);font-variant-numeric:tabular-nums}
+.decision-label{color:var(--muted)}
+.decision-choices,.decision-comparison,.decision-history{border-top:1px solid var(--line);padding-top:9px;margin-top:9px}
+.decision-history summary{color:var(--teal);cursor:pointer}
+.decision-history ol{margin:5px 0;padding-left:1.5em}
+#quiz.decision-running .quiz-scroll > :not(#qSpeaker,#qText,#firstHypotensionDrill),
+#quiz.decision-running :is(.quiz-actions,.kbd-tip){display:none}
 @media(max-width:860px){
+  body[data-phase=operative] #endOverlay[data-ability]{padding:8px;align-items:center;background:#02151bd9}
+  .ability-summary dl div{grid-template-columns:5.75em minmax(0,1fr)}
   #endCard{padding:12px}
   #endCard .card-btns{margin-top:10px}
   #monitor.capno-demo .vrow[data-k=co2],#monitor.abp-demo .vrow[data-k=paw]{flex:1 1 100%;height:32px;border-bottom:1px solid rgba(255,255,255,.06)}
