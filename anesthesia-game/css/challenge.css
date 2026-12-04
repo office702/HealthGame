@@ -1,0 +1,139 @@
+/* 操作与交接使用原有病例界面。 */
+.challenge-inline {
+  margin: 8px 0 12px;
+  padding: 10px 11px;
+  border: 1px solid #6fbaca67;
+  border-radius: 10px;
+  color: #e5f6fa;
+  background: #0b252ee0;
+}
+.challenge-inline [hidden] { display: none; }
+.challenge-inline-head, .challenge-card div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.challenge-inline-head h3 { font-size: .99rem; color: #c3f1f5; }
+.challenge-inline-head span { color: #a4e1d6; font-size: .81rem; }
+.challenge-inline p { margin: 5px 0; font-size: .84rem; line-height: 1.45; }
+.challenge-inline .challenge-voice { padding-left: 7px; border-left: 2px solid #4fc2ce; color: #addfe7; }
+.challenge-actions { display: grid; gap: 5px; margin: 8px 0; }
+.challenge-inline button, .challenge-ghost button {
+  min-height: 37px;
+  padding: 5px 8px;
+  border: 1px solid #6fbaca67;
+  border-radius: 7px;
+  color: #e5f6fa;
+  background: #133441;
+  font: inherit;
+  font-size: .81rem;
+  line-height: 1.3;
+}
+.challenge-inline button:hover:enabled, .challenge-ghost button:hover { border-color: #99f5ff; }
+.challenge-inline button:focus-visible { outline: 2px solid #83eaf1; outline-offset: 3px; }
+.challenge-inline button:disabled { opacity: .56; cursor: default; }
+.challenge-actions button { display:flex; justify-content:space-between; align-items:center; gap:6px; text-align:left; }
+.challenge-actions small { color:#f5d194; white-space:nowrap; }
+.challenge-inline .challenge-feedback { color:#a7dfd1; }
+.challenge-card { margin-top:8px; padding:7px; border:1px solid #d9ab6875; border-radius:8px; background:#3b3026; }
+.challenge-card div:first-child { color:#ffda9a; font-size:.82rem; }
+.challenge-card button { margin:2px 3px 2px 0; }
+#preopCommunication select { max-width:100%; margin-top:4px; padding:4px; border-radius:6px; color:inherit; background:#173743; font:inherit; }
+#preopCommunication label, #preopCommunication p { font-size:.88rem; }
+.challenge-case-log { margin-top:16px; color:#a8c6cc; }
+.challenge-ranking { max-height: 130px; overflow: auto; margin-top: 10px; padding-right: 4px; list-style-position: inside; }
+.challenge-ranking li { display: grid; grid-template-columns: 1.15em minmax(0,1fr) auto; align-items: center; gap: 6px; padding: 6px; border-bottom: 1px solid #72d5e027; font-size: .82rem; }
+.challenge-ranking li:first-child { color: #efd08a; }
+.challenge-ranking li[aria-current="true"] { color: #98edf5; font-weight: 700; border-radius: 5px; background: #214b64; }
+.challenge-ranking li small { color: #a8c6cc; }
+.challenge-ledger { list-style: none; display: grid; gap: 8px; }
+.challenge-ledger li { padding: 9px 11px; border: 1px solid #79c1cc36; border-left: 3px solid #6dbfcd; border-radius: 7px; background: #0c2730; }
+.challenge-ledger li[data-type="timeout"] { border-left-color: #ffa483; }
+.challenge-ledger h4, .challenge-ghost h4 { color: #e0f5f5; font-size: .9rem; }
+.challenge-ledger time, .challenge-ledger small, .challenge-ghost small { color: #85c1cd; font-size: .79rem; }
+.challenge-ledger p, .challenge-ghost p { margin: 4px 0; font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
+.challenge-ledger h4:focus-visible { outline: 2px solid #78dfec; outline-offset: 4px; }
+.challenge-ghost { margin-top: 14px; padding: 12px; border: 1px solid #79c1cc36; border-radius: 9px; }
+.challenge-ghost label { display: block; margin: 8px 0 4px; font-size: .82rem; }
+.challenge-ghost form div { display: flex; gap: 6px; }
+.challenge-ghost input { min-width: 0; width: min(100%, 28rem); padding: 6px 8px; border: 1px solid #80c6d060; border-radius: 8px; background: #132c35; font: inherit; }
+.timeout-result { border-color: #c37b65; }
+.timeout-result .visit-report-body { padding: 18px; }
+.timeout-context { color: #a8c6cc; }
+.timeout-result h2 { margin: 4px 0 7px; color: #ffad94; font-size: 1.4rem; }
+.timeout-result .challenge-ghost h3 { margin: 0 0 5px; }
+.timeout-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.timeout-actions .btn { min-height: 42px; }
+#challengeCard { margin: 6px 0 12px; padding: 9px 11px; }
+#challengeCard p { margin: 4px 0; font-size: .85rem; line-height: 1.45; }
+#challengeCard button, #postopHandoff select {
+  padding: 5px 8px;
+  border: 1px solid #8fc2cb65;
+  border-radius: 6px;
+  background: #153541;
+  color: #e3f2f4;
+  font: inherit;
+  font-size: .83rem;
+}
+#challengeCard button:disabled { opacity: .6; }
+#challengeCardResult, #postopHandoffFeedback { color: #ace1d2; }
+#postopHandoffClues, #postopHandoff label { font-size: .87rem; line-height: 1.5; }
+#postopHandoff select { display: block; width: 100%; margin-top: 5px; }
+.practice-bar {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-block: 1px solid #6fbaca4d;
+  color: #b7edf0;
+  background: #102c35;
+  font-size: .84rem;
+}
+.challenge-week { position: relative; color: #e5f6fa; font-size: .84rem; }
+.challenge-week summary {
+  padding: 6px 9px;
+  border: 1px solid #76c1cc66;
+  border-radius: 7px;
+  background: #14303a;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.challenge-week-menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(250px, 82vw);
+  padding: 10px;
+  border: 1px solid #76c1cc66;
+  border-radius: 8px;
+  background: #102a34;
+}
+.challenge-week-menu label, .challenge-week-menu select { display: block; }
+.challenge-week-menu select, #endGhostQuestion {
+  margin: 4px 0 6px;
+  padding: 5px 7px;
+  border: 1px solid #76c1cc66;
+  border-radius: 6px;
+  background: #163b46;
+  color: inherit;
+  font: inherit;
+}
+.challenge-week-menu p { color: #b1d8dc; line-height: 1.45; }
+.challenge-week-menu select { width: 100%; }
+@media (min-width: 601px) {
+  .challenge-week-menu { right: 0; left: auto; }
+}
+.practice-bar button {
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid #78c2cc66;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+}
+

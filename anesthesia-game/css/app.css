@@ -400,17 +400,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .ans b{display:block;color:var(--gold);font-size:0.8125rem;margin-bottom:2px}
 .card-btns{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
 .card-btns .btn.primary{flex:none}
-.end-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.end-grid h4{font-size:0.75rem;letter-spacing:2px;color:var(--teal);margin-bottom:8px}
-.srow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04);margin-bottom:6px;font-size:0.8125rem}
-.srow small{color:var(--muted);font-variant-numeric:tabular-nums}
-.srow .g{font-weight:800;width:28px;text-align:center}
-.end-log{max-height:260px;overflow:auto;font-size:0.75rem}
 .lrow{display:flex;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);line-height:1.5}
 .lrow time{color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
 .lrow.ok span{color:#8ff0c8} .lrow.bad span{color:#ff9eab} .lrow.warn span{color:#ffd98a} .lrow.stage span{color:var(--teal);font-weight:700}
-#endAnswers{margin-top:16px}
-#endAnswers h4{font-size:0.75rem;letter-spacing:2px;color:var(--teal);margin-bottom:8px}
 .logdrawer{position:fixed;right:16px;top:66px;bottom:80px;width:380px;z-index:40;display:flex;flex-direction:column;background:var(--glass2);
   transform:translateX(20px);opacity:0;pointer-events:none;transition:.25s}
 .logdrawer.show{transform:none;opacity:1;pointer-events:auto}
@@ -526,7 +518,6 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border-radius:4px;border:1
   .tl-node span b{display:block;margin:0;text-align:center}
   .tl-mark span{display:none}
   .logdrawer{left:12px;right:12px;width:auto}
-  .end-grid{grid-template-columns:1fr}
   .trans-card h2{font-size:2.125rem}
 }
 
@@ -671,7 +662,7 @@ body[data-phase=operative] .devpanel{left:16px;top:calc(var(--or-screen-bottom) 
 body[data-phase=operative] .drawer{left:auto;right:16px;background:var(--glass2)}
 body[data-phase=operative] .tour-hole{box-shadow:0 0 0 3px var(--gold),0 0 14px var(--gold);pointer-events:none}
 #scene .event-banner,#scene .action-panel,#scene .subtitle{left:max(50%,calc(var(--or-safe-x) + 140px))}
-body[data-phase=operative] :is(#transOverlay,#evalOverlay,#pauseOverlay,#endOverlay){
+body[data-phase=operative] :is(#transOverlay,#evalOverlay,#pauseOverlay){
   padding:12px 16px 12px var(--or-safe-x);background:transparent;backdrop-filter:none
 }
 body[data-phase=operative] :is(#transOverlay,#pauseOverlay){align-items:flex-start;padding-top:66px}
@@ -701,7 +692,7 @@ body[data-phase=operative] .toast.show{transform:none}
   body[data-phase=operative] .devpanel{position:static;order:3;max-height:none}
   body[data-phase=operative] .timeline{height:54px;position:relative}
   body[data-phase=operative] :is(.drawer,.logdrawer){top:calc(52px + var(--room-height) + 4px);bottom:56px;left:8px;right:8px;width:auto}
-  body[data-phase=operative] :is(#transOverlay,#evalOverlay,#pauseOverlay,#endOverlay){padding:calc(56px + var(--room-height)) 8px 6px;align-items:flex-start}
+  body[data-phase=operative] :is(#transOverlay,#evalOverlay,#pauseOverlay){padding:calc(56px + var(--room-height)) 8px 6px;align-items:flex-start}
   body[data-phase=operative] .tour-bubble{top:calc(58px + var(--room-height))!important;bottom:auto;max-height:calc(100dvh - 68px - var(--room-height));overflow:auto}
   body[data-phase=operative] .tour-hole{display:none}
   body[data-phase=operative] .tour.show{pointer-events:auto}

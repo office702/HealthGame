@@ -6,6 +6,8 @@ const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 // 病例数据由 js/case-loader.js 先加载（cases/<病例>/case.js，从案例信息填写表发布）。
 const E=window.SimEngine, A=window.SimAudio, CASE=window.CASE_DATA;
+const schedule=window.CaseChallengeScenarios;
+const timeoutResult=$('#timeoutResult');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pad=n=>String(Math.floor(n)).padStart(2,'0');
 const hms=t=>`${pad(t/3600)}:${pad(t%3600/60)}:${pad(t%60)}`;
@@ -48,10 +50,19 @@ async function loadScenePhoto(...sources){
   return null;
 }
 
-E.load(CASE);
+E.load(CASE,window.CASE_INDEX?.find(item=>item.id===CASE.id)?.version);
 let S=E.state;
-let submitMode='submit';   // submit | next | busy
+E.on('state',state=>{
+  S=state;
+  $('#practiceBar').hidden=state.practice?.kind!=='operative';
+  $('#preopPracticeBar').hidden=state.practice?.kind!=='preop';
+  $('#postopPracticeExit').hidden=state.practice?.kind!=='postop';
+  if(state.practice) $('#practiceLabel').textContent='重练 · '+state.practice.title;
+});
+let submitMode='submit';   // submit | next | busy | finishing | timeout
 let lastSec=-1, navSeen={}, manualPause=false, tourOn=false;
+let stageTransitionTimer,eventTimer;
+let reviewStartedAt=0;
 const preopLog=[];
 const entryPilot=CASE.id==='lmx-liver'?window.LMX_ENTRY_PILOT:null;
 const operativePilot=CASE.id==='lmx-liver'?window.LMX_OPERATIVE_PILOT:null;
@@ -74,7 +85,13 @@ const decisionDrill=window.createDecisionDrill(drillPanel,operativePilot?.firstH
   },
   alarm:(level)=>A.alarm(level),
 });
-const displayedRecord=()=>decisionDrill.frame?.record||S.record;
+const challenge=window.createCaseMechanicsControls(E,status=>{
+  if(status==='stable') playProcedureHands('completed');
+  renderVitals();
+  renderClock();
+});
+const displayedRecord=()=>decisionDrill.frame?.record
+  ||(S.operationVitals?{...S.record,...S.operationVitals,playing:false}:S.record);
 const displayedAlarm=()=>decisionDrill.frame?.alarm||S.alarm;
 const hasTeaching=q=>!!(checkFor(q)||prepFor(q)||operativeTeaching.lesson(q));
 let preIncisionPending=false;
@@ -220,10 +237,6 @@ function renderEntryTeaching(q){
   const check=checkFor(q), prep=prepFor(q);
   const lesson=operativeTeaching.lesson(q);
   operativeTeaching.render(q);
-  const dialogue=$('#entryDialogue');
-  dialogue.hidden=!check;
-  dialogue.innerHTML=check ? check.lines.map(line=>
-    `<p><b>${escapeHTML(line.role)}</b>${escapeHTML(line.text)}</p>`).join('') : '';
   $('#prepSummary').hidden=!prep;
   $('#prepNav').hidden=!prep;
   $('#quiz').classList.toggle('entry-exercise',hasTeaching(q));
@@ -249,22 +262,24 @@ function renderQuestion(){
   $('#quiz').classList.remove('reading');
   $('#quiz').classList.remove('decision-running');
   decisionDrill.render(q);
-  const prep=prepFor(q);
+  challenge.render();
+  lastSec=-1;
+  const check=checkFor(q), prep=prepFor(q);
   $('#quizHeading').textContent=prep?prep.title:'当前考点';
   $('#sceneCaption').textContent=prep?prep.title:S.stage.scene;
   $('#qSaved').hidden=true;
   refreshDrawer();
   $('#qMeta').textContent=`节点 ${S.stageIdx+1} / ${CASE.stages.length} · ${S.stage.name} · 第 ${S.qIdx+1} / ${S.questions.length} 题`;
   $('#qEvent').textContent=q.event||''; $('#qEvent').classList.toggle('show',!!q.event);
-  // 现场情况：情况与上一题相同时折叠，变化时展开提醒。
+  // 三方核查的现场情况已放到画面上，其他题在现场变化时展开。
   const prev=S.qIdx>0?S.questions[S.qIdx-1].scene:null, scene=$('#qScene');
   scene.hidden=!q.scene; scene.querySelector('p').textContent=q.scene||'';
   if(operativeTeaching.lesson(q)&&q.number===7) scene.querySelector('p').textContent='诱导前准备已核对。请选择用药，再进入剂量追问和插管回放。';
-  scene.open=!!q.scene&&q.scene!==prev&&!decisionDrill.available;
+  scene.open=!!q.scene&&q.scene!==prev&&!check&&!decisionDrill.available;
   scene.classList.toggle('changed',!!q.scene&&!!prev&&q.scene!==prev);
   $('#qProgress').hidden=true;
   const context=$('#qContext');
-  context.hidden=!q.context||concealCaseContext(q); context.open=!context.hidden&&!checkFor(q)&&!decisionDrill.available;
+  context.hidden=!q.context||concealCaseContext(q); context.open=!context.hidden&&!check&&!decisionDrill.available;
   context.querySelector('p').textContent=q.context||'';
   if($('.sidenav button[data-tab=prep].on')) closeDrawer();
   renderEntryTeaching(q);
@@ -293,12 +308,17 @@ function renderTeacherQuestion(q){
 function speakOperativeQuestion({includeRoleIntro=false}={}){
   if(S.qPhase==='reading'){
     const text=preIncisionPending?operativePilot.preIncision:`${S.stage.name}。${S.stage.history}`;
-    A.readQuestion(text);
+    if(challenge.requestCue) A.saySequence([challenge.requestCue,{text,who:'examiner'}]);
+    else A.readQuestion(text);
     return;
   }
   const q=S.q, text=teacherQuestion(q), check=checkFor(q);
   if(!text) return;
-  if(includeRoleIntro&&check) A.saySequence([...check.lines,{text,who:'senior'}]);
+  if(includeRoleIntro&&!check&&challenge.questionCue){
+    const cue=challenge.questionCue;
+    if(S.operation?.crisis) showSubtitle(cue.text,cue.who);
+    A.saySequence([cue,{text,who:hasTeaching(q)?'senior':'examiner'}]);
+  }
   else if(hasTeaching(q)) A.say(text,'senior');
   else A.readQuestion(text);
 }
@@ -342,10 +362,17 @@ function updateButtons(){
     ok.disabled=true; ok.querySelector('span').textContent='节点已完成';
     bad.style.display='none'; inp.disabled=true; return;
   }
+  if(submitMode==='timeout'){
+    ok.disabled=bad.disabled=inp.disabled=true;
+    ok.querySelector('span').textContent='本题已超时';
+    return;
+  }
   if(submitMode==='next'){
     ok.disabled=false;
-    ok.querySelector('span').textContent=checkFor(S.q)?'进入诱导前准备 →':S.qIdx<S.questions.length-1?'下一题 →':'完成本节点 →';
-    bad.style.display='none'; inp.disabled=true; return;
+    ok.querySelector('span').textContent=S.qStat?.timedOut&&S.operation?.crisis?'带教接手，继续病例 →'
+      : checkFor(S.q)?'进入诱导前准备 →':S.qIdx<S.questions.length-1?'下一题 →'
+      : S.practice?'查看重练对比 →':'完成本节点 →';
+    bad.disabled=true; bad.style.display='none'; inp.disabled=true; return;
   }
   bad.style.display='';
   if(submitMode==='busy'){ ok.disabled=bad.disabled=true; ok.querySelector('span').textContent='执行中…'; inp.disabled=true; return; }
@@ -395,7 +422,7 @@ function completeEntryExercise(){
         }else if(source) missing.push(`${label} · ${name}（${source}）`);
       });
     }
-    answer=[`准备项目：${selected.join('、')}`,text&&`监护理由：${text}`].filter(Boolean).join('\n');
+    answer=preparationAnswer(selected,text);
     feedback=missing.length
       ? `请复核本例需要准备的项目。${listedPoints(missing)}`
       : '已覆盖病例记录及参考要点中的准备项目。';
@@ -414,6 +441,17 @@ function completeEntryExercise(){
 function listedPoints(points){
   return `<ul class="entry-points">${points.map(point=>`<li>${escapeHTML(point)}</li>`).join('')}</ul>`;
 }
+function preparationAnswer(selected,text){
+  return [selected.length&&`准备项目：${selected.join('、')}`,text&&`监护理由：${text}`].filter(Boolean).join('\n');
+}
+function questionDraft(){
+  const input=$('#qInput'), text=input.value.trim(), prep=prepFor(S.q);
+  if(prep){
+    const selected=prep.groups.flatMap(({id,options})=>options.filter((_,i)=>prepSelection.has(id+'-'+i)).map(([name])=>name));
+    return preparationAnswer(selected,text);
+  }
+  return operativeTeaching.lesson(S.q)?operativeTeaching.draft(input):text;
+}
 function finishInduction(){
   if(!operativeTeaching.lesson(S.q)||S.q.number!==7) return;
   E.confirmAirway();
@@ -428,6 +466,7 @@ function completeOperativeExercise(){
   const input=$('#qInput'), result=operativeTeaching.submit(input);
   if(!result) return;
   if(result.next){
+    E.saveAnswer(questionDraft());
     if(!E.setRoundFeedback(true)) return;
     A.stopSpeech();
     setFeedback('good',`<b>本轮反馈</b><p>${escapeHTML(result.roundFeedback)}</p>`);
@@ -473,9 +512,12 @@ function onAnswer(correct){
     if(correct) advanceOperativeRound();
     return;
   }
-  if(submitMode==='next'){ A.click(); goNext(); return; }
+  if(submitMode==='next'){
+    if(correct){ A.click(); goNext(); }
+    return;
+  }
   if(submitMode!=='submit') return;
-  const r=E.simulate(correct,$('#qInput').value);
+  const r=E.simulate(correct,questionDraft());
   if(!r) return;
   const q=r.q;
   const ref=referenceHTML(q);
@@ -495,6 +537,7 @@ function onAnswer(correct){
   }else{
     A.bad(); playProcedureHands('failed'); shake(); focusMonitor();
     if(r.over) return;
+    challenge.showGhost(q.number,'wrong-answer');
     const why=q.type==='written' ? '请结合本题病例资料重新组织判断与处置。' : q.type==='multi'
       ? `作答遗漏关键项目或包含无关内容。${q.fbWrong||''}`
       : `本次处置按「${r.as}」处理：${r.fb||'该处置不符合当前情况。'}`;
@@ -508,6 +551,7 @@ function goNext(){
   clearFeedback(); submitMode='submit';
   const r=E.next();
   if(r.type==='question') return;
+  if(r.type==='practiceComplete'){ finishPractice(); return; }
   const finish=()=>{ if(r.type==='review') showReview(); else showEval(r.ev); };
   if(!solved){ finish(); return; }
   submitMode='finishing'; updateButtons(); E.setPaused(true);
@@ -564,48 +608,111 @@ function showEval(ev){
   $('#evalOverlay .eval-details').scrollTop=0;
   $('#evNext').focus({preventScroll:true});
 }
-function stageAnswers(){
-  return CASE.stages.filter(st=>st.questions.length).map((st,i)=>{
-    const qs=st.questions;
-    return `<div class="ans"><b>${i+1}. ${st.name}</b>${qs.map(q=>`· ${escapeHTML(E.reference(q))}`).join('<br>')}</div>`;
-  }).join('');
+const results=window.createResults({caseData:CASE,escapeHTML,reference:E.reference,logRow,onPractice:startPractice});
+function showEnd(){
+  E.setPaused(true);
+  $('#stage').inert=true;
+  A.stopSpeech(); A.ambientOff();
+  closeDrawer(); $('#logDrawer').classList.remove('show');
+  renderTimeline();
+  const ability=operativePilot&&CASE.review ? summarizeLearningReview() : null;
+  results.show(S,preopLog,ability,E.practices);
 }
-function showEnd(win,reviewResult){
-  E.setPaused(true); renderTimeline();
-  const card=$('#endCard'); card.classList.toggle('fail',!win);
-  const avg=S.stats.length?Math.round(S.stats.reduce((a,s)=>a+s.total,0)/S.stats.length):0;
-  const grade=!win?'F':avg>=90?'A':avg>=75?'B':avg>=60?'C':'D';
-  const ability=!!(operativePilot&&CASE.review);
-  if(ability) renderLearningReview(reviewResult,win);
-  $('#endOverlay').toggleAttribute('data-ability',!!ability);
-  $('#endEyebrow').textContent=win?(ability?'术后复盘':'考核结果 · 通过'):'考核结果 · 未通过';
-  $('#endTitle').textContent=win?(ability?'能力评估结论':'已完成术后复盘'):'本次练习结束';
-  $('#endSub').textContent=win
-    ?(ability?'':`已完成 ${CASE.totalQuestions} 道题。术中节点综合得分 ${avg}。`)
-    :`${S.cause}。在「${S.stage.name}」节点发生。下方公布全部节点的参考答案。`;
-  const g=$('#endGrade'); g.textContent=grade; g.className='grade '+grade;
-  g.hidden=!!ability;
-  $('#endProcess').open=!ability;
-  $('#endProcessSummary').textContent=ability&&S.stats.length?`术中节点评价与操作记录 · ${avg} 分 · ${grade} 级`:'节点评价与操作记录';
-  $('#endStages').innerHTML=(S.stats.length?S.stats.map(s=>`<div class="srow"><span>${s.stage}</span><small>${hms(s.startClock)} → ${hms(s.endClock)}</small><span class="g grade-${s.grade}" style="color:${s.grade==='A'?'var(--teal)':s.grade==='B'?'#8ce8ff':s.grade==='C'?'var(--gold)':'var(--red)'}">${s.grade}</span></div>`).join(''):'<div class="srow"><span>未完成任何节点</span></div>')
-    + (S.stats.length?`<div style="margin-top:10px">${bars({speed:avgOf('speed'),acc:avgOf('acc'),stable:avgOf('stable'),total:avg})}</div>`:'');
-  $('#endLog').replaceChildren(...[...preopLog,...S.log.slice().reverse()].map(logRow));
-  $('#endAnswers').innerHTML=win?'':`<h4>全部节点参考答案</h4><div class="eval-answers">${stageAnswers()}</div>`;
-  $('#postopReferenceDetails').hidden=!win;
-  overlay('#endOverlay',true); animateBars(card);
-  card.querySelector('.end-body').scrollTop=0;
+function clearPracticeUi(){
+  clearTimeout(stageTransitionTimer);
+  clearTimeout(preopTransT);
+  clearTimeout(eventTimer);
+  clearTimeout(subT);
+  clearTimeout(focusMonitor.t);
+  hideProcedureHands();
+  A.stopSpeech();
+  closeDrawer();
+  $('#logDrawer').classList.remove('show');
+  for(const id of ['#transOverlay','#pauseOverlay','#postopOverlay','#eventBanner','#actionPanel','#subtitle']) overlay(id,false);
+  $('#monitor').classList.remove('focus');
+  manualPause=false;
+  $('#pauseBtn').textContent='⏸';
+  lastHeartRecord=lastOxygenRecord=lastPressureRecord=null;
+  for(const wave of Object.values(W)) wave.length=0;
 }
+function startPractice(id){
+  const group=E.practices.find(item=>item.id===id);
+  if(!group) return;
+  clearPracticeUi();
+  results.close();
+  $('#stage').inert=false;
+  $('#logList').replaceChildren();
+  document.body.dataset.phase=group.kind==='preop'?'preop':'operative';
+  window.scrollTo(0,0);
+  E.startPractice(id);
+  if(group.kind==='preop') P.start({practice:true});
+  else if(group.kind==='postop') showReview();
+  else{ layout(); A.ambientOn(); }
+}
+function restoreFullCase(){
+  if(S.practice?.kind==='preop') P.stop();
+  if(!E.restoreFullCase()) return false;
+  clearPracticeUi();
+  A.ambientOff();
+  document.body.dataset.phase='operative';
+  setVisitNavigation(false);
+  $('#stage').inert=true;
+  $('#logList').replaceChildren(...S.log.map(logRow),...preopLog.slice().reverse().map(logRow));
+  renderTimeline();
+  if(S.stage) questionScene(S.stage,S.q);
+  if(S.q){
+    renderQuestion();
+    $('#qInput').value=S.qStat?.answer||'';
+  }
+  renderVitals();
+  return true;
+}
+function finishPractice(){
+  const group=S.practice;
+  const rows=group.kind==='preop' ? S.handoff.learning
+    : group.kind==='postop' ? [operativeLearningRow(CASE.review,S.reviewResult)]
+    : S.assessments.map(attempt=>operativeLearningRow(attempt.question,attempt));
+  const ability=window.summarizeAbilityReview(rows,group.questions.length,true);
+  const attempt=window.CaseMechanicsReport.practiceSnapshot(group,S,ability);
+  if(restoreFullCase()) results.renderPractice(group.id,attempt);
+}
+$$('[data-practice-exit]').forEach(button=>button.onclick=()=>{
+  if(restoreFullCase()) results.reopen();
+});
 function showReview(){
   closeDrawer();
   $('#stage').inert=true;
   E.setPaused(true);
   const review=CASE.review;
   // 表格里没有术后阶段时直接结束。
-  if(!review){ E.completeReview('（本病例无术后复盘题）'); showEnd(true); return; }
+  if(!review){ E.completeReview('（本病例无术后复盘题）'); showEnd(); return; }
   $('#postopContext').textContent=review.context;
   $('#postopQuestion').textContent=questionHeading(review);
   $('#postopSpeaker').hidden=!hasTeaching(review);
   $('#postopSimPass').hidden=!operativePilot;
+  $('#postopAnswer').value='';
+  $('#postopStatus').textContent='';
+  $('#postopSubmit').textContent=S.practice?'提交复盘并查看重练对比':'提交复盘并查看总评';
+  $('#postopAnswer').disabled=$('#postopSubmit').disabled=$('#postopSimPass').disabled=
+    $('[data-voice-for="postopAnswer"]').disabled=$('#postopHandoffChoice').disabled=false;
+  const run=S.mechanics;
+  $('#postopHandoff').hidden=!run;
+  if(run){
+    const clues=[];
+    if(run.dialogue) clues.push('术前访视 · '+run.dialogue.clue);
+    if(S.handoff?.medicationList){
+      const {checked,available,pending}=schedule.historyClue;
+      const status=S.handoff.medicationList;
+      clues.push('补充病史 · '+(status==='checked'?checked:status==='revealed'?available:pending));
+    }
+    if(run.interlude?.result) clues.push('术中沟通 · '+run.interlude.result);
+    const timeouts=run.evaluations.filter(entry=>entry.status==='timeout').length;
+    clues.push(timeouts?'术中超时 '+timeouts+' 次，可补充带教接手经过。':'可交接关键体征变化、已做操作和待办。');
+    $('#postopHandoffClues').textContent=clues.join(' ');
+    $('#postopHandoffChoice').value='';
+    $('#postopHandoffFeedback').textContent='';
+  }
+  reviewStartedAt=performance.now();
   overlay('#postopOverlay',true);
   $('#postopQuestion').tabIndex=-1;
   $('#postopQuestion').focus({preventScroll:true});
@@ -618,50 +725,63 @@ function speakReviewQuestion(){
   if(hasTeaching(review)) A.say(text,'senior');
   else A.readQuestion(text);
 }
-function renderLearningReview(reviewResult,completed){
-  const answers=new Map(S.assessments.map(result=>[result.number,result]));
-  const rows=[...(S.handoff?.learning||[])];
-  for(const q of [...CASE.stages.flatMap(stage=>stage.questions),CASE.review]){
-    const result=q===CASE.review?reviewResult:answers.get(q.number);
-    const reply=result?.timedOut||result?.simulated?'':result?.answer;
-    let points=operativeTeaching.points(q,reply);
-    const check=checkFor(q), prep=prepFor(q);
-    if(check) points=check.points.filter(([, ,coveredBy])=>!coveredBy).map(([label,re])=>[label,!!reply&&re.test(reply)]);
-    if(prep){
-      points=[
-        ['覆盖常规监护', /心电监护/, /脉搏血氧/, /无创血压/, /呼气末二氧化碳/],
-        ['覆盖本例强化监测', /有创测压/, /中心静脉压/, /血气/],
-        ['结合出血与手术风险说明监护理由', /出血|低CVP|大量输血|容量|大手术/i],
-      ].map(([label,...patterns])=>[label,!!reply&&patterns.every(re=>re.test(reply))]);
-    }
-    rows.push({number:q.number,label:q.event||q.text,reference:q.reference,points,simulated:result?.simulated,timedOut:result?.timedOut,reply});
+function operativeLearningRow(q,result){
+  const reply=result?.timedOut||result?.simulated?'':result?.answer;
+  let points=operativeTeaching.points(q,reply);
+  const check=checkFor(q), prep=prepFor(q);
+  if(check) points=check.points.filter(([, ,coveredBy])=>!coveredBy).map(([label,re])=>[label,!!reply&&re.test(reply)]);
+  if(prep){
+    points=[
+      ['覆盖常规监护', /心电监护/, /脉搏血氧/, /无创血压/, /呼气末二氧化碳/],
+      ['覆盖本例强化监测', /有创测压/, /中心静脉压/, /血气/],
+      ['结合出血与手术风险说明监护理由', /出血|低CVP|大量输血|容量|大手术/i],
+    ].map(([label,...patterns])=>[label,!!reply&&patterns.every(re=>re.test(reply))]);
   }
-  window.renderAbilityReview($('#learningReview'),rows,CASE.totalQuestions,escapeHTML,completed);
+  return {number:q.number,label:q.event||q.text,reference:q.reference,points,simulated:result?.simulated,timedOut:result?.timedOut,reply};
 }
+function summarizeLearningReview(){
+  const answers=new Map(S.assessments.map(result=>[result.number,result]));
+  const questions=[...CASE.stages.flatMap(stage=>stage.questions),CASE.review];
+  const rows=[...(S.handoff?.learning||[]),...questions.map(q=>operativeLearningRow(q,q===CASE.review?S.reviewResult:answers.get(q.number)))];
+  return window.summarizeAbilityReview(rows,CASE.totalQuestions,S.won);
+}
+const handoffFeedback={
+  summary:'已向接手同事说明变化、已做操作和待办。',
+  delegate:'接手同事已确认沟通待办与后续负责人。',
+  received:'记录已转交，接手同事会核对关键变化。',
+};
+const handoffChoice=$('#postopHandoffChoice');
+handoffChoice.onchange=()=>{
+  $('#postopHandoffFeedback').textContent=handoffFeedback[handoffChoice.value]||'';
+};
 function submitReview(simulated=false){
   A.stopSpeech();
   const input=$('#postopAnswer');
   const answer=simulated?'':input.value.trim();
   if(!simulated&&!answer){ $('#postopStatus').textContent='请先填写复盘意见。'; input.focus(); return; }
-  if(!E.completeReview(answer,simulated)) return;
-  const reference=$('#postopReference');
-  reference.textContent=CASE.review.reference;
-  input.disabled=true;
+  const choice=handoffChoice.value;
+  const handoff=choice ? {choice,label:handoffChoice.selectedOptions[0].textContent,note:handoffFeedback[choice]} : null;
+  const duration=Math.round((performance.now()-reviewStartedAt)/100)/10;
+  if(!E.completeReview(answer,simulated,handoff,duration)) return;
+  input.disabled=handoffChoice.disabled=true;
   $('#postopSimPass').disabled=$('#postopSubmit').disabled=$('[data-voice-for="postopAnswer"]').disabled=true;
-  overlay('#postopOverlay',false); showEnd(true,{answer,simulated});
+  overlay('#postopOverlay',false);
+  if(S.practice) finishPractice(); else showEnd();
 }
 $('#postopSubmit').onclick=()=>submitReview();
 $('#postopSimPass').onclick=()=>submitReview(true);
-function avgOf(k){ return Math.round(S.stats.reduce((a,s)=>a+s[k],0)/S.stats.length); }
 
 /* ---------------- 医护语音 + 字幕 ---------------- */
 const WHO={nurse:'巡回护士',surgeon:'术者',senior:'上级医师'};
 let subT;
-function speak(text,who){
+function showSubtitle(text,who){
   const b=$('#subWho'); b.textContent=WHO[who]||'医护'; b.className=who||'';
   $('#subTxt').textContent=text;
   const el=$('#subtitle'); el.classList.add('show');
   clearTimeout(subT); subT=setTimeout(()=>el.classList.toggle('show',false),Math.max(3000,text.length*260));
+}
+function speak(text,who){
+  showSubtitle(text,who);
   A.say(text,who);
 }
 
@@ -683,7 +803,7 @@ setInterval(()=>{
 },1000);
 
 /* ---------------- 暂停 ---------------- */
-function blockingOverlay(){ return submitMode==='finishing'||['#transOverlay','#evalOverlay','#endOverlay','#startOverlay'].some(id=>$(id).classList.contains('show'))||tourOn; }
+function blockingOverlay(){ return submitMode==='finishing'||timeoutResult.open||results.open||['#transOverlay','#evalOverlay','#startOverlay'].some(id=>$(id).classList.contains('show'))||tourOn; }
 function setPause(p){
   if(!S.running||S.over||S.won) return;
   if(p && blockingOverlay()) return;
@@ -733,8 +853,10 @@ function renderHistory(stage,index,speakNow=true){
   const scene=$('#qScene');
   scene.hidden=!stage.intro||preIncisionPending; scene.open=true; scene.classList.remove('changed');
   scene.querySelector('p').textContent=stage.intro||'';
-  for(const id of ['#qSpeaker','#qContext','#operativeTeaching','#firstHypotensionDrill','#entryDialogue','#prepSummary','#prepNav']) $(id).hidden=true;
+  for(const id of ['#qSpeaker','#qContext','#operativeTeaching','#firstHypotensionDrill','#prepSummary','#prepNav']) $(id).hidden=true;
   const steps=preIncisionPending?[{text:operativePilot.preIncision}]:progressSteps(stage.history);
+  if(!preIncisionPending) E.openTeamRequest();
+  challenge.render();
   const list=$('#qProgress');
   list.innerHTML=steps.map((s,i)=>`<li style="--i:${i}">${s.time?`<time>${escapeHTML(s.time)}</time>`:''}<p>${escapeHTML(s.text)}</p></li>`).join('');
   list.hidden=false;
@@ -745,6 +867,7 @@ function renderHistory(stage,index,speakNow=true){
   if(speakNow) speakOperativeQuestion();
 }
 E.on('stage',({stage,index})=>{
+  const entering=S;
   closeDrawer(); clearFeedback(); submitMode='submit';
   preIncisionPending=!!operativePilot&&stage.id==='surgery-n5';
   // 直接按第一题的画面设置，避免先闪一下节点底图。
@@ -756,6 +879,7 @@ E.on('stage',({stage,index})=>{
     for(const side of ['left','right']) hands.querySelector('.hand-'+side).src='assets/hands/'+stage.gesture+'-'+side+'.webp';
   }
   if(stage.history) renderHistory(stage,index,false);
+  else challenge.render();
   // 入室时用当前模拟生命征铺满第一屏，此后保留同一块屏的连续轨迹。
   if(index===0) for(let i=0;i<300;i++) sampleWaves(1/60);
   renderVitals(); drawWaves();
@@ -764,25 +888,29 @@ E.on('stage',({stage,index})=>{
   renderTimeline();
   // 节点过场
   E.setPaused(true);
-  $('#transIdx').textContent=`节点 ${index+1} / ${CASE.stages.length}`;
+  $('#transIdx').textContent=S.practice?'重练 · '+S.practice.title:`节点 ${index+1} / ${CASE.stages.length}`;
   $('#transName').textContent=stage.name;
   $('#transClock').textContent=hms(stage.clock);
   $('#transIntro').textContent=operativePilot&&stage.id==='induction-n4'
     ? '诱导前准备已完成。进入用药与剂量讨论，随后回放插管与机械通气。' : stage.intro;
   overlay('#transOverlay',true);
-  setTimeout(()=>{
+  clearTimeout(stageTransitionTimer);
+  stageTransitionTimer=setTimeout(()=>{
+    if(S!==entering||S.stage!==stage) return;
     overlay('#transOverlay',false);
     if(index===0&&!tourDone()) startTour();
     else {
       E.setPaused(false);
       speakOperativeQuestion({includeRoleIntro:true});
+      if(S.practice) $('#qText').focus({preventScroll:true});
     }
   },2800);
 });
 E.on('question',()=>{ questionScene(S.stage,S.q); renderQuestion(); renderVitals(); });
 E.on('event',({title})=>{
   $('#eventTitle').textContent=title; const b=$('#eventBanner'); b.classList.add('show');
-  setTimeout(()=>b.classList.remove('show'),3800);
+  clearTimeout(eventTimer);
+  eventTimer=setTimeout(()=>b.classList.remove('show'),3800);
   shake(); focusMonitor(4000); A.alarm(3);
 });
 function logRow({clock,msg,lv,audio}){
@@ -802,12 +930,52 @@ E.on('log',l=>{ $('#logList').prepend(logRow(l)); });
 E.on('beat',spo2=>{ A.beat(spo2); if(S.alarm&&S.alarm.level===3) A.thump(); });
 E.on('say',({text,who,delay})=>{
   // 等过场 / 导览 / 暂停结束后再说话
-  const go=()=>{ if(S.over) return; if(S.paused){ setTimeout(go,500); return; } speak(text,who); };
+  const session=S, {stage,q}=S;
+  const go=()=>{
+    if(S!==session||S.stage!==stage||(q&&S.q!==q)||S.over||!S.running) return;
+    if(S.paused){ setTimeout(go,500); return; }
+    speak(text,who);
+  };
   setTimeout(go,(delay||0)*1000);
 });
 E.on('breath',mech=>{ if(mech) A.breath(); });
 E.on('alarmSound',a=>A.alarm(a.level,a.kind));
+E.on('crisisCue',({text,who})=>speak(text,who));
 E.on('mark',()=>renderTimeline());
+E.on('beforeTimeout',()=>E.saveAnswer(questionDraft()));
+function showTimeoutResult(q,saved){
+  const crisis=S.operation.crisis;
+  const reason=crisis&&S.mechanics.remaining>0.000001?'循环储备耗尽':crisis?'危机时限耗尽':'本题操作时限耗尽';
+  const title=$('#timeoutResultTitle');
+  title.textContent=crisis?(S.practice?'本次重练失败':'本局挑战失败'):'本题超时';
+  $('#timeoutResultContext').textContent=`${S.stage.name} · 第 ${q.number} 题`;
+  $('#timeoutResultMessage').textContent=reason+'。'+saved+(crisis?'可查看解析，再决定是否由带教接手继续。':'可查看本题解析后继续。');
+  $('#timeoutResultEnd').hidden=!crisis;
+  $('#timeoutResultEnd').textContent=S.practice?'结束重练并查看对比':'结束本局并查看结算';
+  $('#timeoutResultGhost').hidden=!challenge.showGhost(q.number,'timeout',$('#timeoutResultNotes'));
+  submitMode='timeout';
+  E.setPaused(true);
+  updateButtons();
+  if($('#gasReport').open) $('#gasReport').close();
+  timeoutResult.showModal();
+  title.focus({preventScroll:true});
+}
+$('#timeoutResultReview').onclick=()=>timeoutResult.close();
+timeoutResult.addEventListener('close',()=>{
+  if(submitMode!=='timeout'||!S.running||S.qPhase!=='revealed') return;
+  submitMode='next';
+  E.setPaused(document.hidden);
+  updateButtons();
+  const feedback=$('#qFeedback');
+  feedback.focus({preventScroll:true});
+  feedback.scrollIntoView({block:'nearest'});
+});
+$('#timeoutResultEnd').onclick=()=>{
+  if(!E.finishFailedChallenge()) return;
+  submitMode='submit';
+  timeoutResult.close();
+  if(S.practice) finishPractice(); else showEnd();
+};
 E.on('timeout',({q})=>{
   A.stopSpeech();
   if(prepFor(q)) closeDrawer();
@@ -818,14 +986,20 @@ E.on('timeout',({q})=>{
   }
   const note=operativeTeaching.lesson(q)&&q.number===7
     ? `<div class="exp clinical-copy"><em>本例用药及上级接手后的插管回放</em>${escapeHTML(q.context)}</div>` : '';
-  setFeedback('reveal',`<b>⏱ 超时 · 延误处理</b>请对照本题参考答案。${note}${referenceHTML(q)}`);
-  submitMode='next'; updateButtons();
+  const saved=S.qStat.answer?'已保存当前作答。':'';
+  setFeedback('reveal',`<b>⏱ 超时 · 延误处理</b>${saved}请对照本题参考答案。${note}${referenceHTML(q)}`);
+  if(S.operation) showTimeoutResult(q,saved);
+  else{ submitMode='next'; updateButtons(); }
 });
 E.on('arrest',()=>{
   A.stopSpeech();
   A.bad(); shake();
   $('#eventTitle').textContent='练习储备耗尽'; $('#eventBanner').classList.add('show');
-  setTimeout(()=>showEnd(false),2600);
+  const session=S;
+  setTimeout(()=>{
+    if(S!==session) return;
+    if(S.practice) finishPractice(); else showEnd();
+  },2600);
 });
 
 /* ---------------- 波形 ---------------- */
@@ -862,6 +1036,11 @@ function operativeScene(stage,q){
 }
 function questionScene(stage,q){
   document.body.classList.toggle('monitor-off',q?.monitor===false);
+  const dialogue=$('#entryDialogue'), check=checkFor(q);
+  dialogue.hidden=!check;
+  dialogue.innerHTML=check?check.lines.map(({role,who,text})=>
+    `<p class="entry-bubble" data-speaker="${escapeHTML(who)}"><b>${escapeHTML(role)}</b><span>${escapeHTML(text)}</span></p>`
+  ).join(''):'';
   const request=++sceneRequest;
   const custom=operativeScene(stage,q);
   loadScenePhoto(custom&&{imageDirs:[custom]},q,stage).then(photo=>{
@@ -888,6 +1067,7 @@ function layout(){
   const sceneBox=scene.getBoundingClientRect();
   const desktop=matchMedia('(min-width:861px)').matches;
   const limitRight=desktop?$('#quiz').getBoundingClientRect().left-sceneBox.left-16:width-8;
+  scene.style.setProperty('--entry-dialogue-right',Math.max(8,width-limitRight)+'px');
   // 桌面为资料导航留出高度，同时给答题栏预留间距。
   const maxWidth=limitRight-monitor.offsetLeft, maxHeight=height-monitor.offsetTop-(desktop?76:6);
   const zoomLimit=Math.max(1,Math.min(maxMonitorZoom,
@@ -945,7 +1125,7 @@ monitorResize.addEventListener('lostpointercapture',()=>{
   monitor.classList.remove('resizing');
 });
 function sampleWaves(dt){
-  const v=decisionDrill.frame?.vitals||S.cur;
+  const v=decisionDrill.frame?.vitals||{...S.cur,...S.operationVitals};
   const alive=!S.over;
   // 范围只用于驱动示意波形，屏上的数字始终显示院方原始范围。
   const rate=parseFloat(displayedRecord()?.hr??lastHeartRecord?.hr);
@@ -965,6 +1145,7 @@ function sampleWaves(dt){
   for(const k in W) if(W[k].length>400) W[k].shift();
 }
 function drawWaves(){
+  const record=displayedRecord();
   waveCfg.forEach((c,i)=>{
     const o=sizes[i]; if(!o) return; const {w,h,ctx}=o;
     ctx.clearRect(0,0,w,h);
@@ -973,7 +1154,7 @@ function drawWaves(){
     const abp=c.k==='paw'&&arterialWave();
     if((c.k==='co2'&&!S.capno)||(c.k==='paw'&&!abp&&!(S.cur.paw>=2))) return;
     const arr=W[abp?'abp':c.k]; if(arr.length<2) return;
-    if((c.k==='ecg'&&!lastHeartRecord)||(c.k==='pleth'&&!displayedRecord()?.spo2&&!(arterialWave()&&lastOxygenRecord))) return;
+    if((c.k==='ecg'&&record?.hr==null&&!lastHeartRecord)||(c.k==='pleth'&&record?.spo2==null&&!(arterialWave()&&lastOxygenRecord))) return;
     ctx.beginPath();
     const st=w/300;
     for(let j=0;j<arr.length;j++){ const x=w-(arr.length-1-j)*st, y=h*c.base-arr[j]*h*c.amp; j?ctx.lineTo(x,y):ctx.moveTo(x,y); }
@@ -986,8 +1167,8 @@ function drawWaves(){
 
 /* ---------------- 每帧刷新 ---------------- */
 function renderVitals(){
-  const preview=decisionDrill.frame, rcd=displayedRecord()||{};
-  if(!preview){
+  const preview=decisionDrill.frame, live=S.operationVitals, rcd=displayedRecord()||{};
+  if(!preview&&!live){
     if(rcd.hr!=null) lastHeartRecord=rcd;
     if(rcd.spo2!=null) lastOxygenRecord=rcd;
     if(rcd.bp!=null) lastPressureRecord=rcd;
@@ -996,7 +1177,8 @@ function renderVitals(){
     ? `ECG 示意 · 上次 ${lastHeartRecord.at} · ${lastHeartRecord.hr}/min` : 'ECG Ⅱ · 示意';
   // 病程回放：同一格里有多个时点时，监护从第一个时点动态过渡到最后一个。
   const monitorTime=$('#monitorTime');
-  monitorTime.textContent=preview?rcd.at:rcd.playing?`病程回放 · ${rcd.at}（${rcd.from} → ${rcd.to}）`:rcd.at?'记录 · '+rcd.at:'病例监护';
+  monitorTime.textContent=preview?rcd.at:live?'模拟监护'+(rcd.at?' · 病例 '+rcd.at:'')
+    :rcd.playing?`病程回放 · ${rcd.at}（${rcd.from} → ${rcd.to}）`:rcd.at?'记录 · '+rcd.at:'病例监护';
   monitorTime.title=monitorTime.textContent;
   monitor.classList.toggle('replaying',!!rcd.playing);
   const heartRate=$('#vHr');
@@ -1031,7 +1213,7 @@ function renderVitals(){
   });
   const al=displayedAlarm()||{level:0,items:[]};
   const ma=$('#monAlarm'); ma.className='mon-alarm lv'+al.level;
-  ma.textContent=al.level?al.items.map(a=>a.text).join(' · '):preview?'演练监护':'病例回放';
+  ma.textContent=al.level?al.items.map(a=>a.text).join(' · '):preview?'演练监护':live?'模拟监护':'病例回放';
   const sc=$('#scene');
   sc.classList.toggle('lv2',al.level===2); sc.classList.toggle('lv3',al.level===3||S.over);
   sc.classList.toggle('esc',!!al.escalated); sc.classList.toggle('hypox',Number.isFinite(rcd.spo2)&&rcd.spo2<86);
@@ -1047,12 +1229,17 @@ function renderClock(){
   } else if(S.qPhase==='roundFeedback'){
     qt.className='qtimer idle';
     $('#qTime').textContent='查看反馈';
+  } else if(S.qPhase==='ask'&&S.operation&&S.mechanics.status==='stable'){
+    qt.className='qtimer idle';
+    $('#qTime').textContent='用时 '+ms(S.elapsed-S.qStat.startElapsed);
+    $('.qbar').className='qbar';
+    $('#qBar').style.width='0%';
   } else if(S.qPhase==='ask'){
     const t=Math.max(0,S.qTimeLeft);
     $('#qTime').textContent=ms(Math.ceil(t));
     qt.className='qtimer'+(t<=10?' crit':t<=20?' warn':'');
     document.querySelector('.qbar').className='qbar'+(t<=10?' crit':t<=20?' warn':'');
-    $('#qBar').style.width=clamp(t/S.q.time*100,0,100)+'%';
+    $('#qBar').style.width=clamp(t/S.qStat.time*100,0,100)+'%';
     const sec=Math.ceil(t);
     if(sec!==lastSec){ lastSec=sec; if(!S.paused && (sec<=10 || (S.alarm&&S.alarm.level===3&&sec%2===0))) A.tick(); }
   } else { $('#qBar').style.width='0%'; qt.className='qtimer idle'; $('#qTime').textContent=S.qPhase==='solved'?'已完成':'--:--'; }
@@ -1074,14 +1261,14 @@ function loop(now){
     powered:S.stageIdx>=0&&S.q?.monitor!==false,
     severity:S.over?3:displayedAlarm()?.level??0,
     waves:{
-      ecg:lastHeartRecord?W.ecg:null,
+      ecg:displayedRecord()?.hr!=null||lastHeartRecord?W.ecg:null,
       pleth:displayedRecord()?.spo2!=null||(arterialWave()&&lastOxygenRecord)?W.pleth:null,
       co2:S.capno?W.co2:null,
       abp:arterialWave()?W.abp:null,
       paw:S.cur.paw>=2?W.paw:null,
     },
   });
-  acc+=dt; if(acc>.1){ acc=0; renderVitals(); renderClock(); }
+  acc+=dt; if(acc>.1){ acc=0; challenge.update(); renderVitals(); renderClock(); }
 }
 
 /* ---------------- 术前：与术中统一的场景动效 ---------------- */
@@ -1161,7 +1348,9 @@ function startOperative(handoff){
   E.start(handoff);
 }
 const planPilot=CASE.id==='lmx-liver'?window.LMX_PLAN_PILOT:null;
-const P=window.createPreop({...CASE.preop,total:CASE.totalQuestions,visitPilot,planPilot},{
+const communicationReplies=S.mechanics?window.CaseMechanics.replies:[];
+const historyClue=S.mechanics?schedule.historyClue:null;
+const P=window.createPreop({...CASE.preop,total:CASE.totalQuestions,visitPilot,planPilot,communicationReplies,historyClue},{
   loadScenePhoto,
   shiftSubject:stage=>CASE.id==='lmx-liver'&&stage.number===4,
   refreshDrawer,
@@ -1171,15 +1360,43 @@ const P=window.createPreop({...CASE.preop,total:CASE.totalQuestions,visitPilot,p
     setVisitNavigation(P.visiting);
     $$('.sidenav button').forEach(button=>button.classList.toggle('hint',button.dataset.tab===tab));
   },
-  onHandoff:startOperative,
+  onHandoff(handoff){
+    if(S.practice?.kind==='preop'){
+      if(E.completePreopPractice(handoff)) finishPractice();
+    }else startOperative(handoff);
+  },
   log(msg,lv,audio){
     const entry={msg,lv,audio};
-    preopLog.push(entry);
+    if(!S.practice) preopLog.push(entry);
     $('#logList').prepend(logRow(entry));
   },
 });
+const weekChoice=$('#challengeWeekChoice');
+const weekTime=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function renderWeek(){
+  const period=schedule.period(weekChoice.value);
+  const {title,crisisPenalty}=period.scenario;
+  const deadline=weekTime.format(period.locksAt);
+  const status=schedule.locked(period)?'已锁榜，仍可完成病例。':`早交班前 ${deadline} 锁榜。`;
+  $('#challengeWeekInfo').textContent=`${period.key} · ${title}。${crisisPenalty?'危机题时限缩短 '+crisisPenalty+' 秒。':''}${status}`;
+}
+if(S.mechanics){
+  $('#weeklyChallenge').hidden=false;
+  const weekSelection='case.week.selection.'+CASE.id;
+  try{
+    const remembered=sessionStorage.getItem(weekSelection);
+    if([...weekChoice.options].some(option=>option.value===remembered)) weekChoice.value=remembered;
+  }catch{}
+  weekChoice.onchange=()=>{
+    try{ sessionStorage.setItem(weekSelection,weekChoice.value); }catch{}
+    renderWeek();
+  };
+  renderWeek();
+}
 $('#enterBtn').onclick=()=>{
   A.unlock(); A.paper();
+  E.configureChallenge(weekChoice.value);
   overlay('#startOverlay',false);
   $('#stage').inert=false;
   // 表格里没有术前阶段时直接进入手术室。
@@ -1238,8 +1455,11 @@ $('#muteBtn').onclick=()=>{ A.setMuted(!A.muted); $('#muteBtn').textContent=A.mu
 $('#restartBtn').onclick=()=>{
   if((!P.active&&(!S.running||S.over||S.won))||confirm('确定放弃本次考核并重新开始？')) location.reload();
 };
-$('#endRestart').onclick=()=>location.reload();
-$('#endClose').onclick=()=>{ overlay('#endOverlay',false); $('#stage').inert=false; };
+$('#endOverlay').addEventListener('close',()=>{
+  if(S.practice||results.open) return;
+  $('#stage').inert=false;
+  $('#restartBtn').focus({preventScroll:true});
+});
 $('#evNext').onclick=()=>{ overlay('#evalOverlay',false); E.setPaused(false); E.nextStage(); };
 document.addEventListener('visibilitychange',()=>{
   if(!S.running||S.over) return;
@@ -1256,8 +1476,9 @@ $('#tourNext').onclick=()=>{ A.click(); if(tourI<TOUR.length-1){ tourI++; showTo
 $('#tourSkip').onclick=()=>{ A.click(); endTour(); };
 document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
+  if(timeoutResult.open||results.open) return;
   if(visitReport.open||$('#gasReport').open) return;
-  if(e.target.closest?.('.monitor-tools, [data-text-size]')) return;
+  if(e.target.closest?.('.monitor-tools, [data-text-size], #weeklyChallenge')) return;
   if(k==='escape' && $('#drawer').classList.contains('show')){ closeDrawer(); return; }
   if($('#postopOverlay').classList.contains('show')){
     if((e.ctrlKey||e.metaKey)&&k==='enter'){ e.preventDefault(); $('#postopSubmit').click(); }

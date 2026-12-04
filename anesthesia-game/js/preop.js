@@ -14,12 +14,12 @@
     const stages = config.stages;
     const pilot = config.visitPilot;
     const plan = config.planPilot;
+    const replies = config.communicationReplies || [];
+    const historyClue = config.historyClue;
     const visitReplies = [];
     // 朗读只念题干，不念小标题和「考题 N」。
     const questionText = stage => stage.text || String(stage.question || '').replace(/^考题\s*\d+\s*[·.、：:]\s*/, '');
-    const states = new Map(stages.map(stage => [stage.id, {
-      fields: {}, answer: '', audio: '', submitted: false, simulated: false,
-    }]));
+    const states = new Map();
     const workspace = byId('preopWorkspace');
     const progress = byId('preopProgress');
     const tasks = byId('preopTasks');
@@ -27,6 +27,12 @@
     const feedback = byId('preopFeedback');
     const visitReview = byId('visitReview');
     const airway = byId('preopAirway');
+    const communication = byId('preopCommunication');
+    const replyChoice = byId('preopCommunicationChoice');
+    const replyClue = byId('preopCommunicationClue');
+    const history = byId('preopHistoryClue');
+    const historyText = byId('preopHistoryText');
+    const historyAction = byId('preopHistoryAction');
     let activeView = 0;
     let sceneRequest = 0;
     const voicePlaceholder = workspace.querySelector('[data-voice-for="preopAnswer"]');
@@ -40,11 +46,34 @@
     let index = -1;
     let handedOff = false;
     let reviewingVisitRound = false;
+    let communicationReply = '';
+    let medicationList = 'pending';
+    let practicing = false;
     let capture;
     let timerId = null;
     let timeLeft = 100;
     const TOTAL_TIME = 100;
     let lastSec = -1;
+
+    replyChoice.append(new Option('请选择回应',''), ...replies.map(reply=>new Option(reply.label,reply.id)));
+    replyChoice.addEventListener('change', () => {
+      communicationReply = replyChoice.value;
+      medicationList = communicationReply === 'ask' ? 'revealed' : 'pending';
+      const reply = replies.find(item=>item.id===communicationReply);
+      if(reply) currentState().actions.push({title:reply.label});
+      renderCommunication();
+      sfx('select');
+    });
+    historyAction.onclick=()=>{
+      const state=currentState();
+      if(!state||state.submitted||history.hidden||medicationList==='checked') return;
+      const title=historyAction.textContent;
+      medicationList=medicationList==='pending'?'revealed':'checked';
+      state.actions.push({title});
+      log(title,'info');
+      renderHistoryClue();
+      sfx('select');
+    };
 
     function pad(n) { return String(Math.floor(n)).padStart(2, '0'); }
     function formatTime(t) { return `${pad(t / 60)}:${pad(t % 60)}`; }
@@ -110,7 +139,7 @@
           sfx('stopSpeech');
           sfx('notice');
           log(`答题超时「${currentStage().name}」`, 'warn');
-          completeStage(false);
+          completeStage(false,true);
           setFeedback('bad', '⏱ 答题超时 · 已记录', '已超时自动转入参考解析。\n' + (currentStage().reference || ''));
         }
       }, 500);
@@ -177,7 +206,7 @@
         const matched=!simulated&&!!(field ? state.fields[field.id]===field.expected : reply&&point.matches?.test(reply));
         return [point.label,matched];
       });
-      return {stage,reply,points,simulated,number:stage.number,label:visiting?`术前访视 · 第 ${roundIndex+1} 轮`:stage.name};
+      return {stage,reply,points,simulated,timedOut:state.timedOut,number:stage.number,label:visiting?`术前访视 · 第 ${roundIndex+1} 轮`:stage.name};
     }
 
     function renderVisitReview() {
@@ -266,6 +295,24 @@
         }
         tasks.append(fields);
       }
+    }
+
+    function renderCommunication() {
+      communication.hidden = !replies.length || currentStage()?.number !== 1;
+      if (communication.hidden) return;
+      replyChoice.disabled = currentState().submitted || reviewingVisitRound;
+      const reply = replies.find(item=>item.id===communicationReply);
+      replyClue.textContent = [reply?.clue,medicationList==='revealed'?historyClue?.prompt:''].filter(Boolean).join(' ');
+      replyClue.hidden = !replyClue.textContent;
+    }
+    function renderHistoryClue(){
+      history.hidden=!historyClue||![3,4].includes(currentStage()?.number);
+      if(history.hidden) return;
+      historyText.textContent=medicationList==='checked'?historyClue.checked
+        : medicationList==='revealed'?historyClue.prompt:historyClue.pending;
+      historyAction.hidden=medicationList==='checked';
+      historyAction.disabled=currentState().submitted;
+      historyAction.textContent=medicationList==='pending'?'向家属补问外院用药':'查看模拟药单并记录待核对项';
     }
 
     function renderVoice(message = '') {
@@ -391,6 +438,8 @@
       }
       renderProgress();
       renderTasks();
+      renderCommunication();
+      renderHistoryClue();
       renderVoice();
       renderVisitReview();
       updateTimerUI();
@@ -400,6 +449,7 @@
       const wasPlanning = !!planRound();
       index = nextIndex;
       const stage = currentStage();
+      currentState().startedAt=performance.now();
       const planning = !!planRound();
       const continuingPlan = wasPlanning && planning;
       workspace.classList.toggle('plan-discussion', planning);
@@ -441,34 +491,59 @@
       return state.answer.trim() || (state.audio ? '已在术前录音中作答' : fallback);
     }
 
-    function handoff() {
+    function discardCapture(){
+      if(!capture) return;
+      const attempt=capture;
+      capture=undefined;
+      clearTimeout(attempt.limit);
+      if(attempt.recorder?.state==='recording') attempt.recorder.stop();
+      attempt.stream?.getTracks().forEach(track=>track.stop());
+      sfx('duck',false);
+    }
+    function hideWorkspace(){
       handedOff = true;
       stopTimer();
+      discardCapture();
       sfx('stopSpeech');
       sfx('sceneAmbientOff');
-      sfx('door');
       workspace.hidden = progress.hidden = true;
+      ++sceneRequest;
       recording.removeAttribute('src');
       recording.load();
+    }
+    function handoff() {
+      hideWorkspace();
+      if(!practicing) sfx('door');
       const learning=[...(pilot?.rounds||[]).map((round,i)=>reviewRound(round,i,true)),
         ...(plan?.rounds||[]).map((round,i)=>reviewRound(round,i,false))];
-      onHandoff({learning,rows: stages.map(stage => {
+      const rows = [];
+      const preopResults = {};
+      for (const stage of stages) {
         const state = states.get(stage.id);
         // 下拉选项（如 ASA 分级）的选择放在作答摘要前面。
         const picked = (stage.fields || []).map(field => state.fields[field.id]).filter(Boolean);
-        return [stage.name, (picked.length ? picked.join('，') + '，' : '') + answerSummary(state)];
-      })});
+        const status = state.timedOut ? 'timeout' : state.simulated ? 'simulated' : 'submitted';
+        const answer = [...picked,answerSummary(state,state.timedOut?'':'模拟通过')].filter(Boolean).join('，');
+        rows.push([stage.name,answer || '超时']);
+        preopResults[stage.id] = {status,answer,duration:state.duration,actions:state.actions.slice()};
+      }
+      onHandoff({learning,rows,preopResults,communicationReply,medicationList});
     }
 
-    function completeStage(simulated = false) {
+    function completeStage(simulated = false, timedOut = false) {
       stopTimer();
       sfx('stopSpeech');
       const stage = currentStage();
       const state = currentState();
       state.submitted = true;
       state.simulated = simulated;
+      state.timedOut = timedOut;
+      state.duration=Math.round((performance.now()-state.startedAt)/100)/10;
+      for(const field of stage.fields||[]){
+        if(state.fields[field.id]) state.actions.push({title:field.label+' · '+state.fields[field.id]});
+      }
       const response = answerSummary(state, '');
-      log(`${simulated ? '模拟通过' : '完成'}「${stage.name}」${response ? ` · ${response}` : ''}`, 'ok', state.audio);
+      if(!timedOut) log(`${simulated ? '模拟通过' : '完成'}「${stage.name}」${response ? ` · ${response}` : ''}`, 'ok', state.audio);
       sfx('stamp');
       renderStage();
       refreshDrawer();
@@ -510,6 +585,7 @@
       }
       if (visitActive()) {
         visitReplies.push(state.answer.trim());
+        state.actions.push({title:`提交术前访视第 ${visitReplies.length} 轮`});
         log(`术前访视 · 第 ${visitReplies.length} 轮：${state.answer.trim()}`, 'info');
         if (visitReplies.length < pilot.rounds.length) {
           reviewingVisitRound = true;
@@ -529,19 +605,14 @@
       if (!state || state.submitted || reviewingVisitRound || handedOff) return;
       const stage = currentStage();
       if (!passed) {
+        state.actions.push({title:'模拟回答错误'});
         log(`模拟失败「${stage.name}」`, 'bad');
         sfx('bad');
         setFeedback('bad', '模拟失败', '请继续核查并重新提交，或选择「模拟通过」测试下一节点。');
         feedback.scrollIntoView({ block: 'nearest' });
         return;
       }
-      if (capture) {
-        const attempt = capture;
-        capture = undefined;
-        clearTimeout(attempt.limit);
-        attempt.stream?.getTracks().forEach(track => track.stop());
-        sfx('duck', false);
-      }
+      discardCapture();
       for (const field of stage.fields || []) state.fields[field.id] = field.expected;
       completeStage(true);
     }
@@ -582,9 +653,23 @@
     window.addEventListener('blur', stopRecording);
 
     return {
-      start() {
+      start({practice=false}={}) {
+        practicing=practice;
+        for(const stage of stages){
+          states.set(stage.id,{fields:{},answer:'',audio:'',submitted:false,simulated:false,timedOut:false,actions:[]});
+        }
+        index=-1;
+        handedOff=reviewingVisitRound=false;
+        visitReplies.length=0;
+        activeView=0;
+        communicationReply=replyChoice.value='';
+        medicationList='pending';
         workspace.hidden = progress.hidden = false;
         enterStage(0);
+      },
+      stop(){
+        hideWorkspace();
+        if(practicing) for(const state of states.values()) if(state.audio) URL.revokeObjectURL(state.audio);
       },
       get active() { return index >= 0 && !handedOff; },
       get visiting() { return !handedOff && visitActive(); },

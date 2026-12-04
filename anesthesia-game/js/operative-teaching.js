@@ -159,6 +159,25 @@ window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScen
     panel.querySelectorAll('input, select').forEach(control=>control.disabled=true);
   }
 
+  function draft(input){
+    const text=input.value.trim();
+    if(question.number!==7){
+      if(!followupActive) return firstReply||text;
+      return [`初步判断：${firstReply}`,text&&`追问作答：${text}`].filter(Boolean).join('\n');
+    }
+    if(!followupActive){
+      const names=[...panel.querySelectorAll('#inductionChoices input:checked')]
+        .map(el=>config.drugs[Number(el.value)].name);
+      return firstReply||[names.length&&'诱导选择：'+names.join('、'),text].filter(Boolean).join('\n');
+    }
+    const units=panel.querySelectorAll('#inductionDoses select');
+    const doses=selected.flatMap(({name},i)=>{
+      const value=panel.querySelector('#induction-dose-'+i).value;
+      return value ? [[name,value,units[i].value].filter(Boolean).join(' ')] : [];
+    });
+    return [firstReply,doses.length&&'拟用总量：'+doses.join('、'),text&&'补充：'+text].filter(Boolean).join('\n');
+  }
+
   function questionText(q){
     const item=lesson(q);
     return q===question&&followupActive ? item?.followup : item?.question;
@@ -168,5 +187,5 @@ window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScen
     return lesson(q)?.points.map(([label,...patterns])=>[label,!!answer&&patterns.every(re=>re.test(answer))])||[];
   }
 
-  return {lesson, render, submit, advanceRound, lock, questionText, points, get followup(){return followupActive;}};
+  return {lesson, render, submit, advanceRound, lock, draft, questionText, points, get followup(){return followupActive;}};
 };

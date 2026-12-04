@@ -5,6 +5,8 @@
  * ===================================================================== */
 (function(){
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const M=window.CaseMechanics;
+const schedule=window.CaseChallengeScenarios;
 const KEYS=['hr','spo2','map','pp','co2','rr','bis','paw'];
 const RANGE={hr:[0,190],spo2:[40,100],map:[0,160],pp:[10,80],co2:[0,80],rr:[0,30],bis:[0,99],paw:[0,50]};
 const RATE ={hr:1/5,spo2:1/7,map:1/6,pp:1/6,co2:1/9,rr:1/2,bis:1/8,paw:1/2};
@@ -15,7 +17,11 @@ const ESCALATE_AFTER=12;                       // 异常持续多少秒未处理
 const listeners={};
 function emit(ev,data){ (listeners[ev]||[]).forEach(f=>f(data)); }
 
-let C, S;
+let C, S, fullCase;
+function setState(state){
+  S=state;
+  emit('state',state);
+}
 
 /* ---------------- 报警分级 ---------------- */
 function paramLevel(k,v){
@@ -52,6 +58,8 @@ function freshState(){
     reserve:100, score:0,
     checked:false, help:{state:'none',t:0}, helpUsed:false,
     stats:[], assessments:[], cur_stat:null, log:[], timeline:[], dev:{}, marks:[], handoff:null,
+    mechanics:null, operation:null, operationVitals:null, reviewResult:null,
+    practice:null, practiceStarts:{},
   };
 }
 function log(msg,lv='info'){
@@ -127,7 +135,11 @@ function useRecord(record){
 }
 function startStage(i){
   const st=C.stages[i];
+  if(!S.practice&&S.mechanics&&!st.history){
+    S.practiceStarts[st.id]={reserve:S.reserve,capnoDemo:S.capnoDemo,anesthetized:S.anesthetized,intubated:S.intubated};
+  }
   S.stageIdx=i; S.stage=st; S.stageElapsed=0; S.checked=false; S.series=null;
+  S.operation=S.operationVitals=null;
   S.help={state:'none',t:0}; S.helpUsed=false;
   const handoff=i===0?S.handoff:null;   // 术前交接数据带入第一个术中节点
   const v={...st.vitals,...handoff?.vitals};
@@ -156,7 +168,9 @@ function startStage(i){
 function startQuestion(j){
   S.qIdx=j; S.q=S.questions[j];
   S.qPhase='ask'; S.qTimeLeft=S.q.time; S.selected=new Set(); S.eliminated=new Set(); S.wrongTried=new Set();
-  S.qStat={wrong:0,hint:false,help:false,timeUsed:0,timedOut:false,time:S.q.time};
+  S.qStat={wrong:0,hint:false,help:false,timeUsed:0,timedOut:false,time:S.q.time,startElapsed:S.elapsed,
+    number:S.q.number,stageIndex:S.stageIdx,questionIndex:j,question:S.q,completed:false};
+  S.operation=S.operationVitals=null;
   if(S.q.record!==S.record) useRecord(S.q.record);
   S.series=null;
   if(S.q.series&&S.q.series.length>1){
@@ -168,6 +182,13 @@ function startQuestion(j){
     applyEffect(S.q.onEnter);
     if(S.q.onEnter.set) for(const k in S.q.onEnter.set) S.cur[k]=S.q.onEnter.set[k];
   }
+  if(S.mechanics){
+    S.operation=M.enterQuestion(S.mechanics,S.q.number,S.record);
+    if(S.operation){
+      S.qStat.time=S.operation.limit;
+      syncOperation();
+    }
+  }
   if(S.q.event){ log(`突发事件：${S.q.event}`,'bad'); emit('event',{title:S.q.event,q:S.q}); }
   if(S.q.say) emit('say',{text:S.q.say,who:'surgeon',delay:j===0?3.2:0.4});
   emit('question',{q:S.q,index:j,total:S.questions.length});
@@ -176,8 +197,9 @@ function addMark(label){
   const m={label,clock:S.clock,stage:S.stageIdx}; S.marks.push(m); emit('mark',m);
 }
 function finishQuestion(){
+  S.qStat.completed=true;
   S.cur_stat.qs.push(S.qStat);
-  S.assessments.push({number:S.q.number,...S.qStat});
+  S.assessments.push({...S.qStat});
 }
 function stageEvaluation(){
   const st=S.cur_stat, qs=st.qs;
@@ -193,12 +215,43 @@ function stageEvaluation(){
 }
 
 /* ---------------- 每帧 ---------------- */
+function advanceTime(seconds){
+  S.elapsed+=seconds; S.stageElapsed+=seconds; S.clock+=seconds;
+}
+function syncOperation(){
+  const run=S.mechanics;
+  S.operationVitals=S.operation.monitor===false?null:M.checkpoint(run);
+  S.qTimeLeft=run.remaining;
+  S.qStat.timeUsed=Math.min(run.elapsed-run.phaseStart,S.qStat.time);
+  if(S.operation.crisis) S.cur_stat.minReserve=Math.min(S.cur_stat.minReserve,run.lowest);
+  if(run.status==='timeout') timeout();
+  else if(S.operation.crisis&&run.status==='running'&&run.remaining<=10&&!S.qStat.crisisWarning){
+    S.qStat.crisisWarning=true;
+    const cue=M.recordWarning(run);
+    if(cue) emit('crisisCue',cue);
+  }
+}
+function assessOperation(correct){
+  if(!S.operation) return true;
+  const run=S.mechanics, before=run.elapsed;
+  const accepted=M.assess(run,correct);
+  advanceTime(run.elapsed-before);
+  syncOperation();
+  evalAlarms(0);
+  return accepted;
+}
 function tick(dt){
   if(!S||!S.running||S.paused||S.over||S.qPhase==='decision') return;
-  S.elapsed+=dt; S.stageElapsed+=dt; S.clock+=dt;
+  advanceTime(dt);
+  if(S.mechanics&&S.qPhase==='reading'&&S.stage.id==='surgery-n5') M.tickInterlude(S.mechanics,dt);
 
   // 未答对前病情持续恶化（延误后果）
-  if(S.qPhase==='ask'){
+  if(S.qPhase==='ask'&&S.operation){
+    if(S.mechanics.status==='running'){
+      M.tick(S.mechanics,dt);
+      syncOperation();
+    }
+  }else if(S.qPhase==='ask'){
     const d=S.q.drift||S.stage.drift;
     if(d) KEYS.forEach(k=>{ if(d[k]) S.tgt[k]=clamp(S.tgt[k]+d[k]*dt,...RANGE[k]); });
     S.qTimeLeft-=dt; S.qStat.timeUsed+=dt;
@@ -235,12 +288,13 @@ function tick(dt){
 function evalAlarms(dt){
   let lv=0; const active=[];
   KEYS.forEach(k=>{
-    const l=Number.isFinite(S.cur[k])?paramLevel(k,S.cur[k]):0;
+    const value=S.operationVitals?.[k]??S.cur[k];
+    const l=Number.isFinite(value)?paramLevel(k,value):0;
     const prev=S.levels[k]||0;
     if(prev>=1 && l===0 && S.qPhase!=='ask' && S.qPhase!=='roundFeedback') S.resolved[k]=6;   // 已处理（6 秒内显示）
     S.levels[k]=l;
     if(S.resolved[k]>0) S.resolved[k]-=dt;
-    if(l>0){ active.push({k,l,text:ALARM_TEXT[k](S.cur[k])}); lv=Math.max(lv,l); }
+    if(l>0){ active.push({k,l,text:ALARM_TEXT[k](value)}); lv=Math.max(lv,l); }
   });
   active.sort((a,b)=>b.l-a.l);
   if(lv!==S.level){
@@ -274,6 +328,7 @@ function arrest(cause){
   emit('arrest',{cause});
 }
 function timeout(){
+  emit('beforeTimeout',{q:S.q});
   S.qStat.timedOut=true; S.qPhase='revealed';
   damage(22); emit('hit',22);
   if(!S.record) applyEffect(S.q.timeoutEffect||{map:-8,spo2:-4,hr:10});
@@ -281,7 +336,8 @@ function timeout(){
   if(S.over) return;
   // 公布正确答案后由上级医师接手处置，病情逐渐纠正
   const right=S.q.options.find(o=>o.correct);
-  setTimeout(()=>{ if(!S.over) applyEffect(right&&right.effect); },2500);
+  const state=S, attempt=S.qStat;
+  if(right?.effect) setTimeout(()=>{ if(S===state&&S.qStat===attempt&&!S.over) applyEffect(right.effect); },2500);
   finishQuestion();
   emit('timeout',{q:S.q});
 }
@@ -297,7 +353,7 @@ function helpTick(dt){
     const wrong=S.q && S.qPhase==='ask' ? S.q.options.map((o,i)=>i).filter(i=>!S.q.options[i].correct && !S.eliminated.has(i) && !S.wrongTried.has(i)) : [];
     let removed=null;
     if(wrong.length){ removed=wrong[Math.floor(Math.random()*wrong.length)]; S.eliminated.add(removed); S.selected.delete(removed); }
-    if(S.qPhase==='ask') S.qTimeLeft+=15;
+    if(S.qPhase==='ask'&&!S.operation) S.qTimeLeft+=15;
     emit('say',{text:'我来了，什么情况？',who:'senior',delay:0});
     log('上级医师到达：协助评估，排除一项不当处置，倒计时 +15 s','ok');
     emit('help',Object.assign({},S.help,{removed}));
@@ -307,13 +363,87 @@ function helpTick(dt){
 /* ---------------- 对外接口 ---------------- */
 const Engine={
   on(ev,f){ (listeners[ev]=listeners[ev]||[]).push(f); },
-  load(caseData){ C=caseData; S=freshState(); },
+  load(caseData,version){
+    C=caseData;
+    fullCase=null;
+    const state=freshState();
+    if(M?.supports(C)){
+      state.mechanics=M.create({caseId:C.id,version});
+    }
+    setState(state);
+  },
   get state(){ return S; },
   get case(){ return C; },
+  get practices(){
+    if(!S?.mechanics||S.practice||(!S.won&&!S.over)) return [];
+    return M.practiceGroups(C).filter(group=>
+      group.kind==='preop'?S.handoff?.preopResults
+      : group.kind==='postop'?S.reviewResult
+      : S.practiceStarts[group.id]);
+  },
   LEVEL_NAME,
-  start(handoff=null){ S.handoff=handoff; S.running=true; startStage(0); },
+  configureChallenge(selection){
+    if(!S.mechanics||S.practice||S.stageIdx>=0) return;
+    const {caseId,version}=S.mechanics;
+    S.mechanics=M.create({caseId,version,period:schedule.period(selection)});
+  },
+  start(handoff=null){
+    S.handoff=handoff; S.running=true;
+    if(S.mechanics) M.recordPreop(S.mechanics,handoff?.communicationReply);
+    startStage(0);
+  },
+  startPractice(id='bloodloss-n6'){
+    const group=Engine.practices.find(item=>item.id===id);
+    if(!group) return false;
+    fullCase=S;
+    const {caseId,version,period,dialogue,interlude,evaluations}=S.mechanics;
+    const state={
+      ...freshState(), ...S.practiceStarts[id], practice:group,
+      handoff:group.kind==='preop'?null:S.handoff,
+      running:group.kind==='operative', clock:S.clock,
+      mechanics:M.create({caseId,version,period}),
+    };
+    if(group.kind==='postop'){
+      state.qPhase='review';
+      Object.assign(state.mechanics,{dialogue,interlude,evaluations:evaluations.slice()});
+    }
+    setState(state);
+    if(group.kind==='operative') startStage(group.index);
+    return true;
+  },
+  completePreopPractice(handoff){
+    if(S.practice?.kind!=='preop'||S.qPhase==='complete') return false;
+    S.handoff=handoff;
+    S.qPhase='complete';
+    return true;
+  },
+  restoreFullCase(){
+    if(!fullCase) return false;
+    S.running=false;
+    const state=fullCase;
+    fullCase=null;
+    setState(state);
+    return true;
+  },
   tick,
   setPaused(p){ if(S) S.paused=p; },
+  performOperation(id){
+    if(!S.operation||!S.running||S.paused||S.over||S.qPhase!=='ask') return false;
+    const run=S.mechanics, before=run.elapsed;
+    if(!M.act(run,id)) return false;
+    advanceTime(run.elapsed-before);
+    syncOperation();
+    evalAlarms(0);
+    return true;
+  },
+  openTeamRequest(){
+    if(S.mechanics&&S.qPhase==='reading'&&S.stage.id==='surgery-n5') M.openInterlude(S.mechanics,S.stage.name);
+  },
+  answerTeamRequest(choice){
+    if(!S.mechanics||!S.running||S.paused||S.over||S.qPhase!=='reading') return;
+    const run=S.mechanics, before=run.elapsed;
+    if(M.answerInterlude(run,choice)) advanceTime(run.elapsed-before);
+  },
   setRoundFeedback(show){
     if(!S.running||S.paused||S.qPhase!==(show?'ask':'roundFeedback')) return false;
     S.qPhase=show?'roundFeedback':'ask';
@@ -377,8 +507,9 @@ const Engine={
     if(text?.trim()) Engine.saveAnswer(text);
     if(q.type==='written'){
       if(correct){
-        Engine.completeWritten('',true);
+        if(!Engine.completeWritten('',true)) return null;
       }else{
+        if(!assessOperation(false)) return null;
         S.qStat.wrong++; damage(12); emit('hit',12);
         log('模拟回答错误：'+q.text,'bad');
       }
@@ -402,6 +533,7 @@ const Engine={
   completeWritten(text,simulated=false){
     if(!S.running||S.paused||S.qPhase!=='ask'||S.q.type!=='written') return null;
     if(text?.trim()) Engine.saveAnswer(text);
+    if(!assessOperation(true)) return null;
     const q=S.q;
     S.qStat.simulated=simulated;
     S.qPhase='solved'; applyEffect(q.onSolve);
@@ -426,19 +558,30 @@ const Engine={
     if(S.qIdx<S.questions.length-1){ startQuestion(S.qIdx+1); return {type:'question'}; }
     const ev=stageEvaluation();
     log(`节点完成：${S.stage.name}（评级 ${ev.grade}）`,'ok');
+    if(S.practice){ S.qPhase='complete'; S.running=false; return {type:'practiceComplete',ev}; }
     S.qPhase='idle';
     if(S.stageIdx===C.stages.length-1){ S.qPhase='review'; S.running=false; return {type:'review',ev}; }
     return {type:'stageDone',ev};
   },
-  nextStage(){ startStage(S.stageIdx+1); },
-  completeReview(answer,simulated=false){
+  nextStage(){ if(!S.practice) startStage(S.stageIdx+1); },
+  finishFailedChallenge(){
+    if(!S.running||S.qPhase!=='revealed'||!S.operation?.crisis||S.mechanics.status!=='timeout') return false;
+    S.running=false; S.over=true; S.qPhase='complete';
+    S.cause=`第 ${S.q.number} 题危机未解除`;
+    log('挑战结束 · '+S.cause,'bad');
+    return true;
+  },
+  completeReview(answer,simulated=false,handoff=null,duration=null){
     if(S.qPhase!=='review'||(!simulated&&!answer.trim())) return false;
     S.qPhase='complete'; S.won=true;
-    log(simulated?'模拟通过：术后复盘':'术后复盘：'+answer.trim(),'info');
+    S.reviewResult={answer:answer.trim(),simulated,duration};
+    if(S.mechanics&&handoff) M.recordHandoff(S.mechanics,handoff.choice,handoff.label,handoff.note);
+    log(simulated?'模拟通过：术后复盘':'术后复盘：'+S.reviewResult.answer,'info');
     return true;
   },
   continueHistory(){
     if(S.qPhase!=='reading'||S.paused) return;
+    Engine.answerTeamRequest('defer');
     S.timeline[S.timeline.length-1].done=true;
     startStage(S.stageIdx+1);
   },
