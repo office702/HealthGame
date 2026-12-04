@@ -171,12 +171,13 @@
       const fields=stage.fields||[];
       const choices=fields.filter(field=>state.fields[field.id]).map(field=>state.fields[field.id]);
       const reply=visiting ? visitReplies[roundIndex] : [...choices,state.answer.trim()].filter(Boolean).join('。');
+      const simulated=state.simulated&&(!visiting||roundIndex>=visitReplies.length);
       const points=round.points.map(point=>{
         const field=point.field&&fields.find(item=>item.label===point.field);
-        const matched=!state.simulated&&!!(field ? state.fields[field.id]===field.expected : reply&&point.matches?.test(reply));
+        const matched=!simulated&&!!(field ? state.fields[field.id]===field.expected : reply&&point.matches?.test(reply));
         return [point.label,matched];
       });
-      return {stage,reply,points,simulated:state.simulated,number:stage.number,label:visiting?`术前访视 · 第 ${roundIndex+1} 轮`:stage.name};
+      return {stage,reply,points,simulated,number:stage.number,label:visiting?`术前访视 · 第 ${roundIndex+1} 轮`:stage.name};
     }
 
     function renderVisitReview() {

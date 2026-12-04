@@ -431,10 +431,10 @@ const Engine={
     return {type:'stageDone',ev};
   },
   nextStage(){ startStage(S.stageIdx+1); },
-  completeReview(answer){
-    if(S.qPhase!=='review'||!answer.trim()) return false;
+  completeReview(answer,simulated=false){
+    if(S.qPhase!=='review'||(!simulated&&!answer.trim())) return false;
     S.qPhase='complete'; S.won=true;
-    log('术后复盘：'+answer.trim(),'info');
+    log(simulated?'模拟通过：术后复盘':'术后复盘：'+answer.trim(),'info');
     return true;
   },
   continueHistory(){

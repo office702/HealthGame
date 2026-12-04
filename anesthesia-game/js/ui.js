@@ -570,22 +570,23 @@ function stageAnswers(){
     return `<div class="ans"><b>${i+1}. ${st.name}</b>${qs.map(q=>`· ${escapeHTML(E.reference(q))}`).join('<br>')}</div>`;
   }).join('');
 }
-function showEnd(win){
+function showEnd(win,reviewResult){
   E.setPaused(true); renderTimeline();
   const card=$('#endCard'); card.classList.toggle('fail',!win);
   const avg=S.stats.length?Math.round(S.stats.reduce((a,s)=>a+s.total,0)/S.stats.length):0;
   const grade=!win?'F':avg>=90?'A':avg>=75?'B':avg>=60?'C':'D';
-  const ability=win&&operativePilot&&!$('#learningReview').hidden;
+  const ability=!!(operativePilot&&CASE.review);
+  if(ability) renderLearningReview(reviewResult,win);
   $('#endOverlay').toggleAttribute('data-ability',!!ability);
-  $('#endEyebrow').textContent=ability?'术后复盘':win?'考核结果 · 通过':'考核结果 · 未通过';
-  $('#endTitle').textContent=ability?'能力评估结论':win?'已完成术后复盘':'本次练习结束';
-  $('#endSub').textContent=ability?'':win
-    ?`已完成 ${CASE.totalQuestions} 道题。术中节点综合得分 ${avg}。`
+  $('#endEyebrow').textContent=win?(ability?'术后复盘':'考核结果 · 通过'):'考核结果 · 未通过';
+  $('#endTitle').textContent=win?(ability?'能力评估结论':'已完成术后复盘'):'本次练习结束';
+  $('#endSub').textContent=win
+    ?(ability?'':`已完成 ${CASE.totalQuestions} 道题。术中节点综合得分 ${avg}。`)
     :`${S.cause}。在「${S.stage.name}」节点发生。下方公布全部节点的参考答案。`;
   const g=$('#endGrade'); g.textContent=grade; g.className='grade '+grade;
   g.hidden=!!ability;
   $('#endProcess').open=!ability;
-  $('#endProcessSummary').textContent=ability?`术中节点评价与操作记录 · ${avg} 分 · ${grade} 级`:'节点评价与操作记录';
+  $('#endProcessSummary').textContent=ability&&S.stats.length?`术中节点评价与操作记录 · ${avg} 分 · ${grade} 级`:'节点评价与操作记录';
   $('#endStages').innerHTML=(S.stats.length?S.stats.map(s=>`<div class="srow"><span>${s.stage}</span><small>${hms(s.startClock)} → ${hms(s.endClock)}</small><span class="g grade-${s.grade}" style="color:${s.grade==='A'?'var(--teal)':s.grade==='B'?'#8ce8ff':s.grade==='C'?'var(--gold)':'var(--red)'}">${s.grade}</span></div>`).join(''):'<div class="srow"><span>未完成任何节点</span></div>')
     + (S.stats.length?`<div style="margin-top:10px">${bars({speed:avgOf('speed'),acc:avgOf('acc'),stable:avgOf('stable'),total:avg})}</div>`:'');
   $('#endLog').replaceChildren(...[...preopLog,...S.log.slice().reverse()].map(logRow));
@@ -604,6 +605,7 @@ function showReview(){
   $('#postopContext').textContent=review.context;
   $('#postopQuestion').textContent=questionHeading(review);
   $('#postopSpeaker').hidden=!hasTeaching(review);
+  $('#postopSimPass').hidden=!operativePilot;
   overlay('#postopOverlay',true);
   $('#postopQuestion').tabIndex=-1;
   $('#postopQuestion').focus({preventScroll:true});
@@ -616,13 +618,12 @@ function speakReviewQuestion(){
   if(hasTeaching(review)) A.say(text,'senior');
   else A.readQuestion(text);
 }
-function renderLearningReview(reviewAnswer){
-  if(!operativePilot) return;
+function renderLearningReview(reviewResult,completed){
   const answers=new Map(S.assessments.map(result=>[result.number,result]));
   const rows=[...(S.handoff?.learning||[])];
   for(const q of [...CASE.stages.flatMap(stage=>stage.questions),CASE.review]){
-    const result=answers.get(q.number);
-    const reply=q.number===16?reviewAnswer:result?.timedOut||result?.simulated?'':result?.answer;
+    const result=q===CASE.review?reviewResult:answers.get(q.number);
+    const reply=result?.timedOut||result?.simulated?'':result?.answer;
     let points=operativeTeaching.points(q,reply);
     const check=checkFor(q), prep=prepFor(q);
     if(check) points=check.points.filter(([, ,coveredBy])=>!coveredBy).map(([label,re])=>[label,!!reply&&re.test(reply)]);
@@ -633,24 +634,24 @@ function renderLearningReview(reviewAnswer){
         ['结合出血与手术风险说明监护理由', /出血|低CVP|大量输血|容量|大手术/i],
       ].map(([label,...patterns])=>[label,!!reply&&patterns.every(re=>re.test(reply))]);
     }
-    rows.push({number:q.number,label:q.event||q.text,points,simulated:result?.simulated,timedOut:result?.timedOut,reply});
+    rows.push({number:q.number,label:q.event||q.text,reference:q.reference,points,simulated:result?.simulated,timedOut:result?.timedOut,reply});
   }
-  const entries=rows.filter(row=>row.points.length);
-  window.renderAbilityReview($('#learningReview'),entries,CASE.totalQuestions,escapeHTML);
+  window.renderAbilityReview($('#learningReview'),rows,CASE.totalQuestions,escapeHTML,completed);
 }
-$('#postopSubmit').onclick=()=>{
+function submitReview(simulated=false){
   A.stopSpeech();
   const input=$('#postopAnswer');
-  const answer=input.value.trim();  // 复盘为开放作答，填写任意内容即可提交
-  if(!answer){ $('#postopStatus').textContent='请先填写复盘意见。'; input.focus(); return; }
-  if(!E.completeReview(answer)) return;
+  const answer=simulated?'':input.value.trim();
+  if(!simulated&&!answer){ $('#postopStatus').textContent='请先填写复盘意见。'; input.focus(); return; }
+  if(!E.completeReview(answer,simulated)) return;
   const reference=$('#postopReference');
   reference.textContent=CASE.review.reference;
   input.disabled=true;
-  renderLearningReview(answer);
-  $('#postopSubmit').disabled=$('[data-voice-for="postopAnswer"]').disabled=true;
-  overlay('#postopOverlay',false); showEnd(true);
-};
+  $('#postopSimPass').disabled=$('#postopSubmit').disabled=$('[data-voice-for="postopAnswer"]').disabled=true;
+  overlay('#postopOverlay',false); showEnd(true,{answer,simulated});
+}
+$('#postopSubmit').onclick=()=>submitReview();
+$('#postopSimPass').onclick=()=>submitReview(true);
 function avgOf(k){ return Math.round(S.stats.reduce((a,s)=>a+s[k],0)/S.stats.length); }
 
 /* ---------------- 医护语音 + 字幕 ---------------- */
@@ -853,6 +854,7 @@ function operativeScene(stage,q){
   const dirs=operativePilot.sceneDirs;
   if(q?.number===6) return dirs.monitoring;
   if(q?.number===7) return S.intubated?dirs.connected:dirs.intubation;
+  if(q?.number===13) return dirs.arrhythmia;
   if(stage.id==='surgery-n5') return dirs.surgery;
   if(stage.id==='bloodloss-n6') return dirs.bloodloss;
   if(stage.id==='shock-n7') return dirs.shock;

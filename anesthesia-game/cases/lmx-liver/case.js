@@ -743,6 +743,9 @@ window.CASE_DATA = {
    "q13-arrhythmia-alt.png",
    "q13-arrhythmia.png"
   ],
+  "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q13-心律失常/开腹术野": [
+   "心律失常-腹部切口.webp"
+  ],
   "assets/scenes/lmx-liver/2-术中/5-第二次低血压/q14-高钾血症": [
    "q14-hyperkalemia-alt.png"
   ],

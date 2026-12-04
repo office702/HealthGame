@@ -7,6 +7,7 @@ window.LMX_OPERATIVE_PILOT = {
     surgery: 'assets/scenes/lmx-liver/2-术中/3-手术开始/切皮前核查',
     bloodloss: 'assets/scenes/lmx-liver/2-术中/4-第一次低血压/开腹术野',
     shock: 'assets/scenes/lmx-liver/2-术中/5-第二次低血压/持续渗血现场',
+    arrhythmia: 'assets/scenes/lmx-liver/2-术中/5-第二次低血压/q13-心律失常/开腹术野',
   },
   monitorLayouts: {
     size: [1672, 941],
@@ -33,6 +34,10 @@ window.LMX_OPERATIVE_PILOT = {
         [[1009,309],[1120,309],[1115,410],[1004,407]],
       ],
       '第二次低血压-纱布血迹.webp': [
+        [[968,160],[1153,130],[1149,306],[968,302]],
+        [[815,324],[962,324],[953,451],[805,444]],
+      ],
+      '心律失常-腹部切口.webp': [
         [[968,160],[1153,130],[1149,306],[968,302]],
         [[815,324],[962,324],[953,451],[805,444]],
       ],
