@@ -6,7 +6,6 @@ const outcome = {
 };
 const practiceOutcome={passed:'按时完成',reviewed:'带教接手',timeout:'超时',fatal:'患者模拟死亡',interrupted:'处置中断',pending:'未到达'};
 const elapsedText=seconds=>Number.isFinite(seconds)?seconds+' 秒':'—';
-const ghostDetailsId=number=>Number(number)===8?'endQ8Ghost':'endGhostQ'+number;
 function questionRange(group){
   const first=group.questions[0].number,last=group.questions.at(-1).number;
   return first===last?'第 '+first+' 题':`第 ${first}–${last} 题`;
@@ -130,6 +129,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
   const nodeStats=byId('endNodeStats');
   const comparison=byId('endPracticeComparison');
   const ghostQuestion=byId('endGhostQuestion');
+  const barrage=window.CommentBarrage;
   const practices=new Map();
   const comparisons=new Map();
   let questionCount = 0;
@@ -139,6 +139,16 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
   let suggestedPractice;
   let selectedComparison;
   let latestComparison;
+  let timeoutComments=false;
+
+  dialog.addEventListener('close',()=>{ if(!dialog.open) barrage.stop(dialog); });
+
+  function playBarrage(){
+    if(!dialog.open||dialog.dataset.view==='practice') return;
+    const comments=timeoutComments?report.timeoutComments:report.playerComments;
+    const role=timeoutComments?'学员':'玩家';
+    barrage.play(comments.map((text,index)=>({author:`模拟${role} ${index+1}`,text})),dialog);
+  }
 
   function setDetails(open){
     details.hidden = !open;
@@ -161,6 +171,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
   }
 
   byId('endClose').onclick = () => dialog.close();
+  byId('endBarrageReplay').onclick=playBarrage;
   byId('endRestart').onclick = () => location.reload();
   byId('endFocus').onclick = () => openDetails(firstReview?.id || 'endDetailsTitle');
   byId('endPoster').onclick = () => report.poster(challengeRun, finalScore);
@@ -181,9 +192,10 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     const link = event.target.closest('[data-result-target]');
     if(link){
       event.preventDefault();
-      if(link.dataset.ghostQuestion) byId(ghostDetailsId(link.dataset.ghostQuestion)).open=true;
       openDetails(link.dataset.resultTarget);
     }
+    const ghost=event.target.closest('[data-ghost-question]');
+    if(ghost) playNodeComments(Number(ghost.dataset.ghostQuestion));
   });
 
   function renderPath(groups){
@@ -247,9 +259,8 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
         <dl><div><dt>你的作答</dt><dd>${escape(question.answer || '—')}</dd></div>
           <div><dt>院方参考</dt><dd>${escape(question.reference || '—')}</dd></div></dl>
         ${evidence(question)}
-        ${question.number>=5&&question.number<=15&&challengeRun?`<details class="result-evidence" id="${ghostDetailsId(question.number)}">
-          <summary>查看第 ${question.number} 题失败弹幕</summary><div>${peerNotes(report.notesAt(challengeRun,question.number))}</div>
-        </details>`:''}
+        ${question.number>=5&&question.number<=15&&challengeRun&&report.notesAt(challengeRun,question.number).length
+          ?`<div class="result-evidence"><button type="button" class="result-details-toggle" data-ghost-question="${question.number}">播放本题失败弹幕</button></div>`:''}
       </article>`).join('')}
     </section>`).join('');
   }
@@ -306,17 +317,18 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     const stageScore = average(state.stats, 'total');
     const score = ability ? ability.score : stageScore;
     finalScore = score;
-    const scoreLabel=state.patientDied?'本局评级':ability
+    const failed=state.patientDied||state.endedOnTimeout;
+    const scoreLabel=failed?'本局评级':ability
       ?'能力总评 · '+(ability.simulated?'模拟成绩':ability.gradedMode?'DeepSeek 得分点核验':'规则初评'):'术中综合得分';
     const grade = !state.won ? 'F' : score == null ? '—' : score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : 'D';
     byId('endMedal').dataset.grade = grade;
     byId('endGrade').textContent = grade;
-    byId('endStatus').textContent = state.patientDied ? '患者模拟死亡 · 考核失败'
+    byId('endStatus').textContent = state.endedOnTimeout?'术中超时 · 考核结束':state.patientDied ? '患者模拟死亡 · 考核失败'
       : !state.won ? '本次考核中断' : score == null ? '总评待完成' : '已完成考核';
-    byId('endScore').textContent = state.patientDied?'F':score??'—';
+    byId('endScore').textContent = failed?'F':score??'—';
     byId('endScoreLabel').textContent=scoreLabel;
     byId('endBoardLabel').textContent=scoreLabel;
-    byId('endBoardScore').textContent = state.patientDied?'F 级':score==null?'—':`${score} 分`;
+    byId('endBoardScore').textContent = failed?'F 级':score==null?'—':`${score} 分`;
     byId('endStages').innerHTML = state.stats.length ? `<h4>术中节点评价</h4>
       <ul>${state.stats.map(stage => `<li><b>${escape(stage.stage)}</b><span>${stage.grade} 级 · ${stage.total} 分</span>
         <small>速度 ${stage.speed} · 准确 ${stage.acc} · 稳定 ${stage.stable}</small></li>`).join('')}</ul>` : '';
@@ -332,7 +344,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     if(firstReview) summary.push(`建议先回看「${firstReview.group}」第 ${firstReview.number} 题。`);
     byId('endSub').textContent=summary.join(' ');
     const tags=[`${questions.filter(q=>!needsPractice(q)).length} / ${questionCount} 题按时完成`];
-    if(stageScore!=null&&ability) tags.push(`${state.patientDied?'已完成术中节点均分':'术中综合'} ${stageScore} 分`);
+    if(stageScore!=null&&ability) tags.push(`${failed?'已完成术中节点均分':'术中综合'} ${stageScore} 分`);
     if(ability) tags.push(ability.simulated?`含模拟 ${ability.simulated} 题`:`实答 ${ability.answered} 题`);
     byId('endTags').innerHTML = tags.map(tag => `<li>${escape(tag)}</li>`).join('');
 
@@ -355,10 +367,12 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     renderDetails(groups);
     byId('endLog').replaceChildren(...[...preopLog, ...state.log.slice().reverse()].map(logRow));
     byId('endFocus').textContent = practice.length ? '查看待补练题' : firstReview ? '复盘差异题' : '查看本次作答';
-    if(run) renderChallengeExtras(run, score, state.won, byNumber);
+    if(run) renderChallengeExtras(run, score, state.won, byNumber, state.endedOnTimeout);
     setDetails(false);
     setLog(false);
     openDialog();
+    barrage.stop();
+    timeoutComments=state.endedOnTimeout;
   }
 
   function openDialog(){
@@ -372,6 +386,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
   function openPractice(id){
     const record=practices.get(id), attempt=comparisons.get(id);
     if(!record||!attempt) return;
+    barrage.stop(dialog);
     selectedComparison=id;
     const {before,group}=record;
     const operative=group.kind==='operative';
@@ -421,14 +436,10 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     </div>`;
   }
 
-  function peerNotes(notes){
-    return notes.map(({author,text})=>`<p class="result-peer-note"><b>${escape(author)}</b> · ${escape(text)}</p>`).join('');
+  function playNodeComments(number){
+    if(challengeRun) barrage.play(report.notesAt(challengeRun,number),dialog);
   }
-  function renderMessages(){
-    const number=Number(ghostQuestion.value);
-    byId('endGhostMessages').innerHTML=peerNotes(report.notesAt(challengeRun,number));
-  }
-  ghostQuestion.onchange=renderMessages;
+  byId('endGhostReplay').onclick=()=>playNodeComments(Number(ghostQuestion.value));
   byId('endGhostForm').onsubmit = event => {
     event.preventDefault();
     const input = byId('endGhostInput');
@@ -437,9 +448,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     const number=Number(ghostQuestion.value);
     report.post(challengeRun,number,note);
     input.value = '';
-    renderMessages();
-    const detail=byId(ghostDetailsId(number));
-    if(detail) detail.querySelector('div').innerHTML=peerNotes(report.notesAt(challengeRun,number));
+    barrage.play([{author:'我',text:note}],dialog);
   };
 
   function renderLedger(run){
@@ -459,7 +468,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     }).join('')}</ol>`;
   }
 
-  function renderChallengeExtras(run, score, won, byNumber){
+  function renderChallengeExtras(run, score, won, byNumber, timedOut){
     byId('endLogTitle').textContent = '操作回放与事件记录';
     byId('endLog').insertAdjacentHTML('afterbegin', renderLedger(run) + '<h4 class="challenge-case-log">全程病例记录</h4>');
     const available=window.CaseMechanics.phases.filter(phase=>byNumber.has(phase.number));
@@ -467,7 +476,6 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
       ghostQuestion.replaceChildren(...available.map(phase=>new Option(`第 ${phase.number} 题 · ${phase.title}`,phase.number)));
       const review=report.reviewNumber(run);
       if(available.some(phase=>phase.number===review)) ghostQuestion.value=String(review);
-      renderMessages();
       byId('endGhostInput').value = '';
       byId('endGhost').hidden=false;
     }
@@ -476,7 +484,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     const challengeStatus=byId('endChallengeStatus');
     const outcome=report.challengeOutcome(run,won);
     challengeStatus.dataset.outcome=outcome.failed.length?'failed':'';
-    const result=outcome.passed?'本局挑战通过':outcome.failed.length
+    const result=timedOut?'本局挑战失败 · 答题超时':outcome.passed?'本局挑战通过':outcome.failed.length
       ?`本局挑战失败 · 第 ${outcome.failed.join('、')} 题危机未解除`:'本局挑战中断';
     challengeStatus.textContent=result+(locked?' · 本次用于复盘':'');
     challengeStatus.hidden=false;
@@ -495,7 +503,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     byId('endRanking').hidden=false;
     byId('endPoster').hidden=false;
   }
-  return {show,renderPractice,reopen:openDialog,close:()=>dialog.close(),get open(){ return dialog.open; }};
+  return {show,playBarrage,renderPractice,reopen:openDialog,close:()=>dialog.close(),get open(){ return dialog.open; }};
 }
 
 window.createResults = createResults;

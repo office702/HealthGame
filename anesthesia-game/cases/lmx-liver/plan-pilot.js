@@ -4,6 +4,7 @@ window.LMX_PLAN_PILOT = {
   location: '麻醉科办公室 · 投影讨论',
   speaker: '带教老师',
   imageDir: 'assets/scenes/lmx-liver/1-术前/麻醉计划制定与确认',
+  video: 'assets/scenes/lmx-liver/videos/office-discussion.mp4',
   closing: '三轮讨论结束。麻醉方案已制定，请核对病例参考要点，再确认并进入手术当日。',
   rounds: [
     {

@@ -24,7 +24,7 @@ function summarize(rows,totalQuestions,completed,gradedMode=false){
   const simulatedQuestions=new Set();
   const points=rows.flatMap(row=>{
     const simulated=row.simulated&&!row.timedOut;
-    const actual=(gradedMode?row.source==='deepseek':hasAnswer(row))&&row.points.length>0;
+    const actual=!row.timedOut&&!row.simulated&&(gradedMode?row.source==='deepseek':hasAnswer(row))&&row.points.length>0;
     const assessed=actual||((simulated||gradedMode&&row.timedOut)&&row.points.length>0);
     if(simulated) simulatedQuestions.add(row.number);
     const question=questions.get(row.number)??{actual:true,assessed:true};
@@ -47,10 +47,11 @@ function summarize(rows,totalQuestions,completed,gradedMode=false){
   });
   const score=completed&&scored===totalQuestions&&evaluated.length&&evaluated.length===points.length
     ? percent(hitCount,points.length) : null;
+  const perfect=gradedMode&&completed&&answered===totalQuestions&&points.length>0&&hitCount===points.length;
   const actualPoints=evaluated.filter(point=>!point.row.simulated);
   const strength=actualPoints.find(point=>point.hit);
   const [gap]=actualPoints.filter(point=>!point.hit).sort((a,b)=>priority.indexOf(a.row.number)-priority.indexOf(b.row.number));
-  return {axes,points,answered,simulated:simulatedQuestions.size,gradedMode,evaluated:evaluated.length,hitCount,score,strength,gap};
+  return {axes,points,answered,simulated:simulatedQuestions.size,gradedMode,evaluated:evaluated.length,hitCount,score,perfect,strength,gap};
 }
 
 window.summarizeAbilityReview=summarize;

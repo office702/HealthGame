@@ -1,4 +1,4 @@
-/* 把动态显示内容投影到术中照片里的实体设备屏幕。 */
+/* 把动态显示内容投影到术中画面里的实体设备屏幕。 */
 (() => {
   const width=240, height=148;
   const accent=['#5ed7c8','#e7c566','#ffaf53','#ff6572'];
@@ -86,14 +86,14 @@
   window.createSceneMonitors = function (plate, layouts) {
     const layer=plate.querySelector('.scene-monitors');
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
-    let layout, surfaces=[], lastDraw=-Infinity;
+    let layout, sourceVideo=null, surfaces=[], lastDraw=-Infinity;
 
     function resize() {
       if(!layout||!plate.clientWidth||!plate.clientHeight) return;
-      const [photoWidth,photoHeight]=layouts.size;
-      // 跟随照片的 cover 裁切位置和共同父层上的镜头晃动。
+      const [photoWidth,photoHeight]=sourceVideo?[sourceVideo.videoWidth,sourceVideo.videoHeight]:layouts.size;
+      // 跟随背景的 cover 裁切位置和共同父层上的镜头晃动。
       const scale=Math.max(plate.clientWidth/photoWidth,plate.clientHeight/photoHeight);
-      const position=parseFloat(getComputedStyle(plate).backgroundPositionX);
+      const position=parseFloat(sourceVideo?getComputedStyle(sourceVideo).objectPosition:getComputedStyle(plate).backgroundPositionX);
       const left=(plate.clientWidth-photoWidth*scale)*(Number.isFinite(position)?position/100:.5);
       const top=(plate.clientHeight-photoHeight*scale)/2;
       for(const {canvas,corners} of surfaces){
@@ -101,10 +101,13 @@
       }
     }
 
-    function setPhoto(path) {
-      const next=layouts?.photos[path?.split('/').pop()];
-      if(next===layout) return !!layout;
+    function setSource(path, video=null) {
+      const name=path?.split('/').pop();
+      const next=video?layouts?.videos?.[name]:layouts?.photos?.[name];
+      const nextVideo=next?video:null;
+      if(next===layout&&nextVideo===sourceVideo) return !!layout;
       layout=next;
+      sourceVideo=nextVideo;
       plate.toggleAttribute('data-monitor-scene',!!layout);
       layer.replaceChildren();
       layer.hidden=true;
@@ -135,6 +138,6 @@
       layer.hidden=false;
     }
 
-    return {setPhoto,resize,draw};
+    return {setSource,resize,draw};
   };
 })();

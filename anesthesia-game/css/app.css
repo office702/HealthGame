@@ -590,6 +590,12 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border-radius:4px;border:1
 }
 /* 场景照片和实体设备显示随镜头一起移动。患者读数另在左上角显示。 */
 .room-plate{position:absolute;inset:0;background:#162e39 var(--scene-photo,none) var(--room-photo-x,50%) center / cover no-repeat}
+.scene-video{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;
+  opacity:0;pointer-events:none;
+}
+.scene-video[data-playing]{opacity:1}
+@media(max-width:860px){.scene-video{object-position:20% center}}
 .scene-monitors{position:absolute;inset:0;pointer-events:none}
 .scene-monitors canvas{position:absolute;top:0;left:0;transform-origin:0 0;opacity:.96}
 @media(min-width:861px){
@@ -618,12 +624,12 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border-radius:4px;border:1
 #scene .vignette{background:radial-gradient(ellipse at center,transparent 68%,rgba(18,32,39,.15))}
 /* 监护仪固定在场景左上角，持续显示（不随镜头晃动、不随场景照片变化）。 */
 #monitor{position:absolute;left:16px;top:16px;z-index:6;width:clamp(350px,27vw,420px);
-  margin:0;padding:3px 5px;display:grid;grid-template-rows:34px repeat(4,minmax(48px,auto)) minmax(60px,auto) 33px;
+  margin:0;padding:3px 5px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:34px repeat(4,minmax(48px,auto)) minmax(60px,auto) 33px;
   transform:scale(var(--monitor-scale,1));transform-origin:top left;
   background:rgba(4,14,19,.36);border:1px solid rgba(175,219,228,.42);border-radius:12px;
   backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);box-shadow:0 8px 26px rgba(0,0,0,.33)}
 #monitor.focus,#monitor.lv3{animation:none;outline:2px solid var(--red);outline-offset:-3px}
-#monitor .mon-head{padding:2px 8px;background:rgba(4,14,19,.125);font-size:.875rem;color:#e5f5fa;letter-spacing:0}
+#monitor .mon-head{min-width:0;padding:2px 8px;background:rgba(4,14,19,.125);font-size:.875rem;color:#e5f5fa;letter-spacing:0}
 #monitorTime{position:relative;display:block;flex:1;min-width:0;padding-left:15px;overflow:hidden;text-overflow:ellipsis}
 #monitorTime::before{position:absolute;left:0;top:50%;transform:translateY(-50%)}
 #monitor .mon-alarm{flex:0 1 auto;min-width:0;max-width:43%;font-size:.8125rem}

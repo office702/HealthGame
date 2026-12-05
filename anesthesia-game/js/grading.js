@@ -42,7 +42,7 @@
     const dialog=document.getElementById('phaseReview');
     const total=review.points.length;
     const timedOut=review.points.some(({row})=>row.timedOut);
-    const perfect=total>0&&review.hitCount===total&&review.score===100&&!timedOut;
+    const perfect=review.perfect;
     dialog.dataset.phase=phase;
     dialog.dataset.perfect=String(perfect);
     const title=document.getElementById('phaseReviewTitle');

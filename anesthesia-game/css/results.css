@@ -87,6 +87,36 @@
   box-shadow: inset 0 1px #c0f7ff08;
 }
 .result-panel h3 { font-size: 1.2rem; line-height: 1.3; }
+.comment-barrage {
+  position: fixed;
+  inset: 0;
+  z-index: 71;
+  overflow: clip;
+  pointer-events: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.comment-barrage li {
+  position: absolute;
+  top: calc(clamp(3.5rem,12vh,7rem) + var(--lane,0) * 1.65rem);
+  left: 0;
+  width: max-content;
+  white-space: nowrap;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-shadow: 0 1px 2px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000;
+}
+.comment-barrage li b { color: #a9eff2; }
+.comment-barrage.playing li {
+  animation: comment-cross-screen var(--duration) linear var(--delay) both;
+}
+@keyframes comment-cross-screen {
+  from { transform: translateX(100vw); }
+  to { transform: translateX(calc(-100% - 6px)); }
+}
 
 .result-overview {
   display: grid;
@@ -409,7 +439,6 @@ button.result-highlight:hover { border-color: var(--highlight); }
 .result-evidence small { color: var(--result-muted); }
 .result-evidence li[data-gap="true"] small { color: var(--result-orange); }
 .result-radar a:is(:focus-visible, :hover) text { fill: var(--result-cyan); text-decoration: underline; }
-.result-evidence .result-peer-note { margin: 5px 0; overflow-wrap: anywhere; }
 
 #endOverlay[data-view="practice"] :is(.result-grid,.result-footer,#endDetails,#endLogPanel) { display: none; }
 .practice-comparison { padding: 18px; }
@@ -459,7 +488,9 @@ button.result-highlight:hover { border-color: var(--highlight); }
 }
 @media (max-width: 800px) {
   .result-grid { grid-template-columns: minmax(0, 1fr); }
-  .result-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .result-main, .result-side { display: contents; }
+  .result-overview { order: -2; }
+  .result-player-comments { order: -1; }
 }
 @media (max-width: 575px) {
   .result-header { grid-template-columns: 1fr auto; min-height: 54px; }
@@ -475,7 +506,7 @@ button.result-highlight:hover { border-color: var(--highlight); }
   .result-total strong { font-size: 3.3rem; }
   .result-total-meta { flex-basis: 100%; }
   #endTime { display: block; white-space: normal; }
-  .result-side, .result-highlights, .result-answer dl { grid-template-columns: minmax(0, 1fr); }
+  .result-highlights, .result-answer dl { grid-template-columns: minmax(0, 1fr); }
   .result-highlight { min-height: 0; }
   .result-actions { width: 100%; }
   .result-actions button { flex: 1 1 7rem; padding-inline: 9px; }

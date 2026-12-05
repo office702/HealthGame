@@ -16,7 +16,6 @@ window.createCaseMechanicsControls=function(engine,onOperation){
   const sceneSlot=$('sceneActionSlot');
   const quizSlot=$('challengePanelSlot');
   const crisisTimer=$('sceneCrisisSeconds');
-  const ghost=$('caseGhost');
   const buttons=new Map();
   let rendered='';
   const paused=()=>engine.state.paused||!engine.state.running||engine.state.over;
@@ -60,8 +59,7 @@ window.createCaseMechanicsControls=function(engine,onOperation){
     const state=engine.state;
     const phase=state.operation;
     const request=state.stage?.id==='surgery-n5'&&state.mechanics?.interlude;
-    ghost.hidden=true;
-    ghost.open=false;
+    window.CommentBarrage.stop(document.body);
     panel.hidden=!phase||(!phase.crisis&&!state.practice);
     card.hidden=!request;
     const slot=phase?.crisis?sceneSlot:quizSlot;
@@ -114,20 +112,9 @@ window.createCaseMechanicsControls=function(engine,onOperation){
       const request=engine.state.mechanics?.interlude;
       return !card.hidden&&request?.status==='waiting' ? cue(request.prompt) : null;
     },
-    showGhost(number,failure,alsoShowIn){
+    showGhost(number,failure,host){
       const run=engine.state.mechanics;
-      if(!run) return false;
-      const notes=report.notesAt(run,number,failure);
-      const lines=notes.map(({author,text})=>{
-        const line=document.createElement('p');
-        line.textContent=author+' · '+text;
-        return line;
-      });
-      $('caseGhostText').replaceChildren(...lines);
-      if(alsoShowIn) alsoShowIn.replaceChildren(...lines.map(line=>line.cloneNode(true)));
-      ghost.hidden=!notes.length;
-      ghost.open=notes.length>0;
-      return !ghost.hidden;
+      if(run) window.CommentBarrage.play(report.notesAt(run,number,failure),host);
     },
   };
 };

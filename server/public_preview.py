@@ -11,19 +11,20 @@ import subprocess
 import tempfile
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 if __package__:
-    from . import grading
+    from . import grading, publish_case
 else:
     import grading
+    import publish_case
 
 
 GAME = Path(__file__).resolve().parents[1] / "anesthesia-game"
 CASE = "lmx-liver"
 ASSET_EXTENSIONS = {
     ".png", ".webp", ".jpg", ".jpeg", ".gif", ".svg", ".avif", ".ico",
-    ".ogg", ".mp3", ".wav", ".m4a", ".woff", ".woff2",
+    ".ogg", ".mp3", ".wav", ".m4a", ".mp4", ".woff", ".woff2",
 }
 PRIVATE_FOLDERS = ("现实场景实拍", "原始资料", "参考资料")
 QUICK_TUNNEL_RETRY_DELAYS = (15, 30)
@@ -74,6 +75,8 @@ def copy_preview(destination):
     )
     for name in ("case.js", "visit-pilot.js", "plan-pilot.js", "entry-pilot.js", "operative-pilot.js", "grading-examples.js"):
         shutil.copyfile(GAME / "cases" / CASE / name, cases / CASE / name)
+    scenes = publish_case.SceneFolders(CASE, False, scenes_root=destination / "assets" / "scenes")
+    (cases / CASE / "scene-index.json").write_text(json.dumps(scenes.index(), ensure_ascii=False), encoding="utf-8")
 
     page = (GAME / "index.html").read_text(encoding="utf-8")
     page = re.sub(r'<a\b[^>]*\bhref=["\']/admin/["\'][^>]*>.*?</a>', "", page, flags=re.DOTALL | re.IGNORECASE)
@@ -82,6 +85,20 @@ def copy_preview(destination):
 
 
 class PreviewHandler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        if self.command in ("GET", "HEAD"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def do_GET(self):
+        request = urlsplit(self.path)
+        if request.path == "/api/scene-index":
+            if parse_qs(request.query).get("case") != [CASE]:
+                self.send_error(404)
+                return
+            self.path = f"/cases/{CASE}/scene-index.json"
+        return super().do_GET()
+
     def do_POST(self):
         if urlsplit(self.path).path == grading.API_PATH:
             return grading.handle_grade_request(self, require_origin=True)

@@ -9,7 +9,7 @@
   // 音效（audio.js 未加载时静默跳过）
   const sfx = (name, ...args) => window.SimAudio?.[name]?.(...args);
 
-  function createPreop(config, { loadScenePhoto, shiftSubject, refreshDrawer, onStage, onHandoffReview, onHandoff, log }) {
+  function createPreop(config, { loadScenePhoto, setSceneVideo, shiftSubject, refreshDrawer, onStage, onHandoffReview, onHandoff, log }) {
     const byId = id => document.getElementById(id);
     const stages = config.stages;
     const pilot = config.visitPilot;
@@ -175,6 +175,7 @@
 
     function paintBackdrop(backdrop, ...sources) {
       const request = ++sceneRequest;
+      setSceneVideo(backdrop,sources[0]?.video);
       loadScenePhoto(...sources).then(photo => {
         if (!photo || request !== sceneRequest || !backdrop.isConnected) return;
         if (photo.custom) backdrop.dataset.custom = '';
@@ -470,16 +471,18 @@
       workspace.classList.toggle('plan-discussion', planning);
       const scene = planning ? 'office' : stage.scene;
       if (!continuingPlan) {
+        const backdropRoot = byId('preopBackdrop');
+        setSceneVideo(backdropRoot.firstElementChild);
         const backdrop = element('div', null, 'preop-backdrop-image');
         backdrop.dataset.location = scene;
-        byId('preopBackdrop').replaceChildren(backdrop);
+        backdropRoot.replaceChildren(backdrop);
         const shifted = !planning && shiftSubject(stage);
         workspace.classList.toggle('subject-right', shifted);
         backdrop.classList.toggle('subject-right', shifted);
         if (visitActive() && pilot.views?.length) {
           selectAirwayView(activeView);
           for (const view of pilot.views) void loadScenePhoto({imageDirs: [view.imageDir]});
-        } else paintBackdrop(backdrop, planning ? {imageDirs: [plan.imageDir]} : stage);
+        } else paintBackdrop(backdrop, planning ? {imageDirs: [plan.imageDir],video:plan.video} : stage);
         const cam = workspace.querySelector('.preop-cam');
         cam.classList.remove('cam-settle'); void cam.offsetWidth; cam.classList.add('cam-settle');
         sfx('sceneAmbient', scene);
@@ -522,6 +525,7 @@
       sfx('stopSpeech');
       sfx('sceneAmbientOff');
       workspace.hidden = progress.hidden = true;
+      setSceneVideo(byId('preopBackdrop').firstElementChild);
       ++sceneRequest;
       recording.removeAttribute('src');
       recording.load();

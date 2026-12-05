@@ -129,9 +129,9 @@ def folder_name(text: str, limit: int = 14) -> str:
 
 
 class SceneFolders:
-    def __init__(self, case_id: str, create: bool):
+    def __init__(self, case_id: str, create: bool, *, scenes_root=None):
         self.case_id, self.create = case_id, create
-        self.base = os.path.join(SCENES_ROOT, case_id)
+        self.base = os.path.join(scenes_root or SCENES_ROOT, case_id)
 
     def _child(self, parent: str, match, new_name: str) -> str:
         if os.path.isdir(parent):

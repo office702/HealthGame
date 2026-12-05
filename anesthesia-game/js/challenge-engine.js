@@ -274,17 +274,17 @@ function enterQuestion(state, number, record, answerLimit){
 
 function recordWait(state){
   if(state.elapsed - state.last.time >= .1){
-    const note = phase(state).drain ? '等待期间，模拟体征随病情演变。' : '等待已计入本题的模拟用时。';
+    const note = state.status==='running'&&phase(state).drain ? '等待期间，模拟体征随病情演变。' : '等待已计入本题的模拟用时。';
     add(state, 'wait', '观察与决策', note, state.last.vitals, state.last.time);
   }
   state.last = { time:state.elapsed, vitals:checkpoint(state) };
 }
 
-function advance(state, seconds){
-  const step = Math.min(seconds, state.remaining, phase(state).drain ? state.reserve / phase(state).drain : Infinity);
+function advance(state, seconds, drain=phase(state).drain){
+  const step = Math.min(seconds, state.remaining, drain ? state.reserve / drain : Infinity);
   state.elapsed += step;
   state.remaining = Math.max(0, state.remaining - step);
-  state.reserve = bound(state.reserve - step * phase(state).drain);
+  state.reserve = bound(state.reserve - step * drain);
   state.lowest = Math.min(state.lowest, state.reserve);
   return state.remaining < 1e-7 || state.reserve < 1e-7;
 }
@@ -298,11 +298,12 @@ function completePhase(state, status, note){
   add(state, status, title, note);
 }
 
-function tick(state, seconds){
-  if(state.status !== 'running' || seconds <= 0) return;
-  if(advance(state, seconds)){
+function tick(state, seconds, requireAnswer=false){
+  const stable=state.status==='stable';
+  if((state.status!=='running'&&!(stable&&requireAnswer))||seconds<=0) return;
+  if(advance(state, seconds, stable?0:phase(state).drain)){
     recordWait(state);
-    completePhase(state, 'timeout', phase(state).crisis ? '危机时限或循环储备已耗尽。' : '本题模拟操作时限已耗尽。');
+    completePhase(state, 'timeout', !stable&&phase(state).crisis ? '危机时限或循环储备已耗尽。' : '本题作答时限已耗尽。');
   }
 }
 

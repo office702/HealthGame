@@ -3,6 +3,38 @@
 const schedule=window.CaseChallengeScenarios;
 const M=window.CaseMechanics;
 const critical=M.phases.filter(phase=>phase.crisis);
+const timeoutComments=[
+  '我也卡在读题，回过神时计时已经结束了。',
+  '原来打开病例资料时，答题计时还会继续。',
+  '第一轮答完后我忘了还有追问。',
+  '我把写好的答案留在输入框里，忘记提交。',
+  '我也是想把答案写得太完整，最后没交上。',
+  '下次我先写下判断和最关键的依据。',
+  '我花了太久找资料，准备重练这段。',
+  '这次才发现，已经稳住场景也还要提交答题。',
+  '我会在重练时留几秒确认是否提交成功。',
+  '计时到最后几秒，整个人一下紧张起来了。',
+  '这段只看数字还不够，我得先读清楚题目。',
+  '先把会答的部分交上，别把时间全留给最后一句。',
+  '我想回看一下，自己在哪一步停了太久。',
+  '超时这次有点可惜，下一轮再试。',
+];
+const playerComments=[
+  '先看逐题明细，马上就知道漏在哪里。',
+  '术前访视那轮追问我答得最顺。',
+  '我想重练第一次低血压，看看还能不能更快一些。',
+  '对照路径里能看到我和带教判断分开的那一步。',
+  '血气判读那题值得再做一遍。',
+  '我第一次没注意到药物的剂量栏。',
+  '术后复盘时再看完整病程，感觉串起来了。',
+  '先写结论，再写依据，第二次答得更清楚。',
+  '监护里的变化比单读文字直观。',
+  '我准备对照错题重练，看看哪一项最容易漏。',
+  '我每次都在追问多想了几秒。',
+  '这局最有收获的是把操作顺序说清楚。',
+  '已经把那道易漏的题记下来了。',
+  '明天再跑一遍，看看六维图会怎么变。',
+];
 const memory=new Map();
 const seconds=value=>Math.round(value*10)/10;
 const order=(a,b)=>Number(b.passed)-Number(a.passed)||(b.score??-1)-(a.score??-1)||a.elapsed-b.elapsed;
@@ -147,5 +179,5 @@ function poster(run, score){
   link.click();
 }
 
-window.CaseMechanicsReport = { ranking, challengeOutcome, nodeStatistics, notesAt, post, poster, practiceSnapshot, reviewNumber };
+window.CaseMechanicsReport = { ranking, challengeOutcome, nodeStatistics, notesAt, post, poster, practiceSnapshot, reviewNumber, timeoutComments, playerComments };
 })();

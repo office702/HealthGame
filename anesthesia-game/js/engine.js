@@ -47,7 +47,7 @@ const ALARM_TEXT={
 /* ---------------- 状态 ---------------- */
 function freshState(){
   return {
-    running:false, paused:false, over:false, won:false, patientDied:false, cause:'',
+    running:false, paused:false, over:false, won:false, patientDied:false, endedOnTimeout:false, cause:'',
     stageIdx:-1, qIdx:-1, stage:null, questions:[], q:null,
     qPhase:'idle',          // idle | ask | decision | roundFeedback | solved | revealed
     qTimeLeft:0, selected:new Set(), eliminated:new Set(), wrongTried:new Set(),
@@ -250,8 +250,8 @@ function tick(dt){
 
   // 未答对前病情持续恶化（延误后果）
   if(S.qPhase==='ask'&&S.operation){
-    if(S.mechanics.status==='running'){
-      M.tick(S.mechanics,dt);
+    if(S.mechanics.status==='running'||(!S.practice&&S.mechanics.status==='stable')){
+      M.tick(S.mechanics,dt,!S.practice);
       syncOperation();
     }
   }else if(S.qPhase==='ask'){
@@ -260,6 +260,7 @@ function tick(dt){
     S.qTimeLeft-=dt; S.qStat.timeUsed+=dt;
     if(S.qTimeLeft<=0) timeout();
   }
+  if(S.over) return;
   if(S.help.state==='calling'||S.help.state==='coming') helpTick(dt);
 
   // 生命体征向目标值过渡 + 生理噪声
@@ -337,11 +338,17 @@ function timeout(){
   if(!S.record) applyEffect(S.q.timeoutEffect||{map:-8,spo2:-4,hr:10});
   log(`答题超时：延误处理「${S.q.event||S.stage.name}」`,'bad');
   if(S.over) return;
+  finishQuestion();
+  if(!S.practice){
+    S.running=false; S.over=true; S.endedOnTimeout=true; S.qPhase='complete';
+    S.cause=`第 ${S.q.number} 题答题超时`;
+    emit('timeout',{q:S.q,ended:true});
+    return;
+  }
   // 公布正确答案后由上级医师接手处置，病情逐渐纠正
   const right=S.q.options.find(o=>o.correct);
   const state=S, attempt=S.qStat;
   if(right?.effect) setTimeout(()=>{ if(S===state&&S.qStat===attempt&&!S.over) applyEffect(right.effect); },2500);
-  finishQuestion();
   emit('timeout',{q:S.q});
 }
 

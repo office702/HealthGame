@@ -1,5 +1,10 @@
 /* LMX 带教场景。题号、题干、参考答案、病例数据仍来自 case.js。 */
 window.LMX_OPERATIVE_PILOT = {
+  sceneVideos: {
+    monitoring: 'assets/scenes/lmx-liver/videos/monitor-electrodes.mp4',
+    intubation: 'assets/scenes/lmx-liver/videos/video-laryngoscopy.mp4',
+    surgery: 'assets/scenes/lmx-liver/videos/surgery.mp4',
+  },
   sceneDirs: {
     monitoring: 'assets/scenes/lmx-liver/2-术中/1-入室与三方核查/监护已连接',
     intubation: 'assets/scenes/lmx-liver/2-术中/2-麻醉诱导/可视喉镜与监护',
@@ -11,6 +16,13 @@ window.LMX_OPERATIVE_PILOT = {
   },
   monitorLayouts: {
     size: [1672, 941],
+    // 视频使用原始帧坐标，裁切跟随视频本身。
+    videos: {
+      'surgery.mp4': [
+        [[777,133],[926,109],[922,251],[775,247]],
+        [[652,268],[773,267],[766,368],[648,363]],
+      ],
+    },
     // 原图像素坐标，先主屏后副屏。每组按左上、右上、右下、左下记录。
     photos: {
       '连接监护-实体屏.webp': [

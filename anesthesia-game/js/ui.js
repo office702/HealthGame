@@ -22,6 +22,13 @@ const sceneIndex=window.SCENE_INDEX||CASE.sceneIndex||{};
 const sceneRoot=`assets/scenes/${CASE.id}/`;
 const sceneFiles=new Map();
 const sceneDecodes=new Map();
+const mediaRevision=new URLSearchParams(location.search).get('rev')||
+  new URL(document.currentScript.src).searchParams.get('v');
+function sceneMediaURL(path){
+  const url=new URL(path.split('/').map(encodeURIComponent).join('/'),document.baseURI);
+  if(mediaRevision) url.searchParams.set('rev',mediaRevision);
+  return url.href;
+}
 function sceneCandidates(source){
   if(!source) return [];
   const dirs=source.imageDirs||[];
@@ -42,13 +49,64 @@ async function loadScenePhoto(...sources){
   for(const {path,custom} of sources.flatMap(sceneCandidates)){
     if(!sceneDecodes.has(path)){
       const img=new Image();
-      img.src=new URL(path.split('/').map(encodeURIComponent).join('/'),document.baseURI).href;
+      img.src=sceneMediaURL(path);
       sceneDecodes.set(path,img.decode().then(()=>img.src,()=>null));
     }
     const url=await sceneDecodes.get(path);
     if(url) return {url,custom,path};
   }
   return null;
+}
+
+const scenePlayers=new WeakMap();
+function setSceneVideo(plate,path,onFrame){
+  if(!plate) return;
+  const previous=scenePlayers.get(plate);
+  if(previous?.path===path) return;
+  previous?.dispose();
+  scenePlayers.delete(plate);
+  if(!path) return;
+
+  const url=sceneMediaURL(path);
+  const video=document.createElement('video');
+  video.className='scene-video';
+  video.setAttribute('aria-hidden','true');
+  video.autoplay=video.defaultMuted=video.muted=video.loop=video.playsInline=true;
+  const controller=new AbortController();
+  let bufferedUrl;
+  scenePlayers.set(plate,{path,dispose(){
+    controller.abort();
+    video.remove();
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    if(bufferedUrl) URL.revokeObjectURL(bufferedUrl);
+  }});
+  video.addEventListener('playing',()=>{
+    if(!video.isConnected) return;
+    video.dataset.playing='';
+    onFrame?.();
+  });
+  const play=()=>void video.play().catch(()=>{});
+  video.addEventListener('error',async()=>{
+    if(controller.signal.aborted) return;
+    delete video.dataset.playing;
+    onFrame?.();
+    if(bufferedUrl) return;
+    // 用完整的文件副本回退到浏览器可寻址的 URL，兼容不支持 Range 的预览服务。
+    try{
+      const response=await fetch(url,{signal:controller.signal});
+      if(!response.ok) return;
+      const blob=await response.blob();
+      if(controller.signal.aborted) return;
+      bufferedUrl=URL.createObjectURL(blob);
+      video.src=bufferedUrl;
+      play();
+    }catch{ /* 使用同一场景的背景图。 */ }
+  });
+  plate.prepend(video);
+  video.src=url;
+  play();
 }
 
 E.load(CASE,window.CASE_INDEX?.find(item=>item.id===CASE.id)?.version);
@@ -552,6 +610,7 @@ function onAnswer(correct){
   if(S.qPhase==='reading'){
     if(preIncisionPending){
       preIncisionPending=false;
+      questionScene(S.stage,S.q);
       renderHistory(S.stage,S.stageIdx);
     }else E.continueHistory();
     return;
@@ -670,7 +729,8 @@ function showEnd(){
   renderTimeline();
   const ability=operativePilot&&CASE.review ? summarizeLearningReview() : null;
   results.show(S,preopLog,ability,E.practices);
-  if(S.won&&ability?.gradedMode) void grading.showPhaseReview('总评分',ability,true);
+  if(S.won&&ability?.gradedMode) void grading.showPhaseReview('总评分',ability,true).then(results.playBarrage);
+  else results.playBarrage();
 }
 function clearPracticeUi(){
   clearTimeout(stageTransitionTimer);
@@ -1037,16 +1097,17 @@ function showTimeoutResult(q,saved){
   $('#timeoutResultMessage').textContent=reason+'。'+saved+(crisis?'可查看解析，再决定是否由带教接手继续。':'可查看本题解析后继续。');
   $('#timeoutResultEnd').hidden=!crisis;
   $('#timeoutResultEnd').textContent=S.practice?'结束重练并查看对比':'结束本局并查看结算';
-  $('#timeoutResultGhost').hidden=!challenge.showGhost(q.number,'timeout',$('#timeoutResultNotes'));
   submitMode='timeout';
   E.setPaused(true);
   updateButtons();
   if($('#gasReport').open) $('#gasReport').close();
   timeoutResult.showModal();
+  challenge.showGhost(q.number,'timeout',timeoutResult);
   title.focus({preventScroll:true});
 }
 $('#timeoutResultReview').onclick=()=>timeoutResult.close();
 timeoutResult.addEventListener('close',()=>{
+  if(!timeoutResult.open) window.CommentBarrage.stop(timeoutResult);
   if(submitMode!=='timeout'||!S.running||S.qPhase!=='revealed') return;
   submitMode='next';
   E.setPaused(document.hidden);
@@ -1061,8 +1122,14 @@ $('#timeoutResultEnd').onclick=()=>{
   timeoutResult.close();
   if(S.practice) finishPractice(); else showEnd();
 };
-E.on('timeout',({q})=>{
+E.on('timeout',({q,ended})=>{
   A.stopSpeech();
+  if(ended){
+    A.bad();
+    if($('#gasReport').open) $('#gasReport').close();
+    showEnd();
+    return;
+  }
   if(prepFor(q)) closeDrawer();
   A.bad(); shake(); focusMonitor();
   if(operativeTeaching.lesson(q)){
@@ -1109,6 +1176,12 @@ const minMonitorZoom=80, maxMonitorZoom=165, monitorZoomStep=10;
 let monitorZoom=100, visibleMonitorZoom=100;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let sceneRequest=0;
+let roomPhoto;
+function refreshRoomPlate(){
+  const playing=roomPlate.querySelector('.scene-video[data-playing]');
+  const calibrated=sceneMonitors.setSource(playing?scenePlayers.get(roomPlate)?.path:roomPhoto?.path,playing);
+  roomPlate.classList.toggle('subject-right',!playing&&!!roomPhoto&&CASE.id==='lmx-liver'&&S.q?.number===6&&!calibrated);
+}
 function operativeScene(stage,q){
   if(!operativePilot) return null;
   const dirs=operativePilot.sceneDirs;
@@ -1120,6 +1193,13 @@ function operativeScene(stage,q){
   if(stage.id==='shock-n7') return dirs.shock;
   return null;
 }
+function operativeSceneVideo(stage,q){
+  const videos=operativePilot?.sceneVideos;
+  if(q?.number===6) return videos?.monitoring;
+  if(q?.number===7&&!S.intubated) return videos?.intubation;
+  if((stage.id==='surgery-n5'&&!preIncisionPending)||stage.id==='shock-n7') return videos?.surgery;
+  return undefined;
+}
 function questionScene(stage,q){
   document.body.classList.toggle('monitor-off',q?.monitor===false);
   const dialogue=$('#entryDialogue'), check=checkFor(q);
@@ -1129,12 +1209,14 @@ function questionScene(stage,q){
   ).join(''):'';
   const request=++sceneRequest;
   const custom=operativeScene(stage,q);
+  setSceneVideo(roomPlate,operativeSceneVideo(stage,q),refreshRoomPlate);
+  refreshRoomPlate();
   loadScenePhoto(custom&&{imageDirs:[custom]},q,stage).then(photo=>{
     if(request!==sceneRequest) return;
-    const calibrated=sceneMonitors.setPhoto(photo?.path);
-    roomPlate.classList.toggle('subject-right',!!photo&&CASE.id==='lmx-liver'&&q?.number===6&&!calibrated);
+    roomPhoto=photo;
     if(photo) roomPlate.style.setProperty('--scene-photo',`url("${photo.url}")`);
     else roomPlate.style.removeProperty('--scene-photo');
+    refreshRoomPlate();
   });
   const next=CASE.stages[S.stageIdx+1];
   if(next){
@@ -1302,6 +1384,7 @@ function renderVitals(){
   const al=displayedAlarm()||{level:0,items:[]};
   const ma=$('#monAlarm'); ma.className='mon-alarm lv'+al.level;
   ma.textContent=al.level?al.items.map(a=>a.text).join(' · '):preview?'演练监护':live?'模拟监护':'病例回放';
+  ma.title=ma.textContent;
   const sc=$('#scene');
   sc.classList.toggle('lv2',al.level===2); sc.classList.toggle('lv3',al.level===3||S.over);
   sc.classList.toggle('esc',!!al.escalated); sc.classList.toggle('hypox',Number.isFinite(rcd.spo2)&&rcd.spo2<86);
@@ -1317,7 +1400,7 @@ function renderClock(){
   } else if(S.qPhase==='roundFeedback'){
     qt.className='qtimer idle';
     $('#qTime').textContent='查看反馈';
-  } else if(S.qPhase==='ask'&&S.operation&&S.mechanics.status==='stable'){
+  } else if(S.qPhase==='ask'&&S.practice&&S.operation&&S.mechanics.status==='stable'){
     qt.className='qtimer idle';
     $('#qTime').textContent='用时 '+ms(S.elapsed-S.qStat.startElapsed);
     $('.qbar').className='qbar';
@@ -1440,6 +1523,7 @@ const communicationReplies=S.mechanics?window.CaseMechanics.replies:[];
 const historyClue=S.mechanics?schedule.historyClue:null;
 const P=window.createPreop({...CASE.preop,total:CASE.totalQuestions,visitPilot,planPilot,communicationReplies,historyClue},{
   loadScenePhoto,
+  setSceneVideo,
   shiftSubject:stage=>CASE.id==='lmx-liver'&&stage.number===4,
   refreshDrawer,
   onStage(tab,continuingPlan,title){

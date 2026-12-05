@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>临床镜像 · 麻醉教学模拟</title>
 <script src="js/text-size.js?v=20261126_01"></script>
-<link rel="stylesheet" href="css/app.css?v=20261205_03">
+<link rel="stylesheet" href="css/app.css?v=20261205_06">
 <link rel="stylesheet" href="css/preop.css?v=20261204_13">
-<link rel="stylesheet" href="css/results.css?v=20261204_07">
-<link rel="stylesheet" href="css/challenge.css?v=20261205_01">
+<link rel="stylesheet" href="css/results.css?v=20261205_03">
+<link rel="stylesheet" href="css/challenge.css?v=20261205_02">
 </head>
 <body data-phase="preop">
 
@@ -235,10 +235,6 @@
         <button type="button" class="btn ghost" id="prepOpen" aria-controls="drawer">打开准备清单</button>
         <span id="prepCount" role="status">已选 0 项</span>
       </div>
-      <details class="question-context" id="caseGhost" hidden>
-        <summary>同节点弹幕 · 演示留言</summary>
-        <div id="caseGhostText"></div>
-      </details>
       <div id="operativeTeaching" hidden></div>
       <div class="q-type" id="qType"></div>
       <textarea class="q-input" id="qInput" rows="6" maxlength="1500" aria-labelledby="qType" placeholder="请写出你的判断与处置……&#10;例如：首先……，同时……，并观察……"></textarea>
@@ -368,10 +364,6 @@
     <p class="timeout-context" id="timeoutResultContext"></p>
     <h2 id="timeoutResultTitle" tabindex="-1"></h2>
     <p id="timeoutResultMessage"></p>
-    <section class="challenge-ghost" id="timeoutResultGhost" aria-labelledby="timeoutGhostTitle" hidden>
-      <h3 id="timeoutGhostTitle">同节点弹幕 <small>模拟学员留言</small></h3>
-      <div id="timeoutResultNotes"></div>
-    </section>
     <div class="timeout-actions">
       <button class="btn ghost" id="timeoutResultEnd" type="button" hidden></button>
       <button class="btn primary" id="timeoutResultReview" type="button">查看本题解析</button>
@@ -441,6 +433,7 @@
     <footer class="result-footer">
       <button class="result-details-toggle" id="endDetailsToggle" type="button" aria-controls="endDetails" aria-expanded="false"></button>
       <div class="result-actions">
+        <button id="endBarrageReplay" type="button">重播弹幕</button>
         <button id="endPoster" type="button" hidden>生成战绩海报</button>
         <button id="endLogToggle" type="button" aria-controls="endLogPanel" aria-expanded="false">查看事件记录</button>
         <button id="endPracticeView" type="button" aria-controls="endPracticeComparison" hidden>查看重练对比</button>
@@ -473,9 +466,9 @@
       <div id="endLog"></div>
       <section class="challenge-ghost" id="endGhost" hidden>
         <h4>同节点弹幕 <small>演示留言 · 本机试玩</small></h4>
-        <label for="endGhostQuestion">查看题目</label>
+        <label for="endGhostQuestion">题目</label>
         <select id="endGhostQuestion"></select>
-        <div id="endGhostMessages"></div>
+        <button id="endGhostReplay" type="button">播放弹幕</button>
         <form id="endGhostForm">
           <label for="endGhostInput">留一句复盘感想</label>
           <div><input id="endGhostInput" maxlength="90" required><button type="submit">留在本机</button></div>
@@ -537,10 +530,10 @@
 
 <script src="cases/index.js"></script>
 <script src="cases/lmx-liver/visit-pilot.js?v=20261201_04"></script>
-<script src="cases/lmx-liver/plan-pilot.js?v=20261201_01"></script>
+<script src="cases/lmx-liver/plan-pilot.js?v=20261205_01"></script>
 <script src="cases/lmx-liver/entry-pilot.js?v=20261204_09"></script>
-<script src="cases/lmx-liver/operative-pilot.js?v=20261205_01"></script>
+<script src="cases/lmx-liver/operative-pilot.js?v=20261205_03"></script>
 <script src="js/case-loader.js?v=20261205_04"
-  data-scripts="js/grading.js?v=20261205_06,js/audio.js?v=20261201_04,js/challenge-scenarios.js?v=20261204_07,js/challenge-engine.js?v=20261205_02,js/engine.js?v=20261205_03,js/preop.js?v=20261205_05,js/operative-teaching.js?v=20261205_03,js/scene-monitors.js?v=20261202_03,js/ability-review.js?v=20261205_01,js/decision-drill.js?v=20261205_01,js/challenge-report.js?v=20261205_01,js/challenge.js?v=20261205_01,js/results.js?v=20261205_03,js/ui.js?v=20261205_07"></script>
+  data-scripts="js/grading.js?v=20261205_07,js/audio.js?v=20261201_04,js/challenge-scenarios.js?v=20261204_07,js/challenge-engine.js?v=20261205_03,js/engine.js?v=20261205_04,js/preop.js?v=20261205_06,js/operative-teaching.js?v=20261205_03,js/scene-monitors.js?v=20261205_01,js/ability-review.js?v=20261205_02,js/decision-drill.js?v=20261205_01,js/challenge-report.js?v=20261205_02,js/comment-barrage.js?v=20261205_01,js/challenge.js?v=20261205_02,js/results.js?v=20261205_06,js/ui.js?v=20261205_12"></script>
 </body>
 </html>

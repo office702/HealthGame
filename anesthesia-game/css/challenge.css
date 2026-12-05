@@ -134,7 +134,6 @@
 .timeout-result .visit-report-body { padding: 18px; }
 .timeout-context { color: #a8c6cc; }
 .timeout-result h2 { margin: 4px 0 7px; color: #ffad94; font-size: 1.4rem; }
-.timeout-result .challenge-ghost h3 { margin: 0 0 5px; }
 .timeout-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .timeout-actions .btn { min-height: 42px; }
 #challengeCard p { margin: 4px 0; font-size: .85rem; line-height: 1.45; }
