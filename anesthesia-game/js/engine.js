@@ -47,7 +47,7 @@ const ALARM_TEXT={
 /* ---------------- 状态 ---------------- */
 function freshState(){
   return {
-    running:false, paused:false, over:false, won:false, cause:'',
+    running:false, paused:false, over:false, won:false, patientDied:false, cause:'',
     stageIdx:-1, qIdx:-1, stage:null, questions:[], q:null,
     qPhase:'idle',          // idle | ask | decision | roundFeedback | solved | revealed
     qTimeLeft:0, selected:new Set(), eliminated:new Set(), wrongTried:new Set(),
@@ -183,7 +183,7 @@ function startQuestion(j){
     if(S.q.onEnter.set) for(const k in S.q.onEnter.set) S.cur[k]=S.q.onEnter.set[k];
   }
   if(S.mechanics){
-    S.operation=M.enterQuestion(S.mechanics,S.q.number,S.record);
+    S.operation=M.enterQuestion(S.mechanics,S.q.number,S.record,S.practice?undefined:S.q.time);
     if(S.operation){
       S.qStat.time=S.operation.limit;
       syncOperation();
@@ -204,7 +204,9 @@ function finishQuestion(){
 function stageEvaluation(){
   const st=S.cur_stat, qs=st.qs;
   const speed = Math.round(qs.reduce((a,q)=>a+(q.timedOut?0:100*(1-0.7*q.timeUsed/q.time)),0)/qs.length);
-  const acc = Math.round(qs.reduce((a,q)=>a+(q.timedOut?0:Math.max(0,100-35*q.wrong-12*(q.hint?1:0)-6*(q.help?1:0))),0)/qs.length);
+  const acc = Math.round(qs.reduce((a,q)=>a+(q.grade
+    ? 100*q.grade.points.filter(point=>point.earned).length/q.grade.points.length
+    : q.timedOut?0:Math.max(0,100-35*q.wrong-12*(q.hint?1:0)-6*(q.help?1:0))),0)/qs.length);
   const stable = Math.round(clamp(100-st.dangerSec*1.5-(100-st.minReserve)*0.4,0,100));
   const total = Math.round(speed*0.25+acc*0.5+stable*0.25);
   const grade = total>=90?'A':total>=75?'B':total>=60?'C':'D';
@@ -224,7 +226,8 @@ function syncOperation(){
   S.qTimeLeft=run.remaining;
   S.qStat.timeUsed=Math.min(run.elapsed-run.phaseStart,S.qStat.time);
   if(S.operation.crisis) S.cur_stat.minReserve=Math.min(S.cur_stat.minReserve,run.lowest);
-  if(run.status==='timeout') timeout();
+  if(run.status==='fatal') arrest(`第 ${S.q.number} 题危机处置错误，循环储备耗尽`);
+  else if(run.status==='timeout') timeout();
   else if(S.operation.crisis&&run.status==='running'&&run.remaining<=10&&!S.qStat.crisisWarning){
     S.qStat.crisisWarning=true;
     const cue=M.recordWarning(run);
@@ -241,7 +244,7 @@ function assessOperation(correct){
   return accepted;
 }
 function tick(dt){
-  if(!S||!S.running||S.paused||S.over||S.qPhase==='decision') return;
+  if(!S||!S.running||S.paused||S.grading||S.over||S.qPhase==='decision') return;
   advanceTime(dt);
   if(S.mechanics&&S.qPhase==='reading'&&S.stage.id==='surgery-n5') M.tickInterlude(S.mechanics,dt);
 
@@ -319,7 +322,7 @@ function damage(n){
 }
 function arrest(cause){
   if(S.over) return;
-  S.over=true; S.running=false; S.cause=cause;
+  S.over=true; S.running=false; S.patientDied=true; S.qPhase='complete'; S.cause=cause;
   if(!S.record){
     KEYS.forEach(k=>{ S.tgt[k]=0; });
     S.cur.hr=0; S.cur.spo2=0; S.cur.map=0; S.cur.co2=0; S.cur.rr=0;
@@ -428,7 +431,7 @@ const Engine={
   tick,
   setPaused(p){ if(S) S.paused=p; },
   performOperation(id){
-    if(!S.operation||!S.running||S.paused||S.over||S.qPhase!=='ask') return false;
+    if(!S.operation||!S.running||S.paused||S.grading||S.over||S.qPhase!=='ask') return false;
     const run=S.mechanics, before=run.elapsed;
     if(!M.act(run,id)) return false;
     advanceTime(run.elapsed-before);
@@ -499,7 +502,7 @@ const Engine={
     log(`处置错误：${fb||'方案不当'}`,'bad');
     return {correct:false,fb:(fb||'').trim(),q,over:S.over};
   },
-  /* 主观题演示：未接入 AI 判分前，用两个按钮模拟「回答正确 / 回答错误」。
+  /* 演示模式用两个按钮模拟「回答正确 / 回答错误」。
    * 正确 → 等同选择正确选项；错误 → 随机取一个尚未出现过的错误选项作为本次处置，触发其病情后果。 */
   simulate(correct,text){
     if(S.qPhase!=='ask') return null;
@@ -509,9 +512,10 @@ const Engine={
       if(correct){
         if(!Engine.completeWritten('',true)) return null;
       }else{
-        if(!assessOperation(false)) return null;
-        S.qStat.wrong++; damage(12); emit('hit',12);
+        S.qStat.wrong++;
         log('模拟回答错误：'+q.text,'bad');
+        if(!assessOperation(false)) return null;
+        damage(12); emit('hit',12);
       }
       return {correct,q,over:S.over};
     }
@@ -530,16 +534,49 @@ const Engine={
     const r=Engine.submit();
     return Object.assign(r||{},{as});
   },
-  completeWritten(text,simulated=false){
+  recordWrittenGrade(text,grade){
+    if(!S.running||S.paused||S.qPhase!=='ask'||S.q.type!=='written') return false;
+    Engine.saveAnswer(text);
+    S.qStat.grade=grade;
+    if(!grade.fatal) return true;
+    S.qStat.wrong++;
+    S.qStat.fatal=true;
+    finishQuestion();
+    if(S.operation){
+      M.recordWrittenGrade(S.mechanics,grade);
+      S.operationVitals=M.checkpoint(S.mechanics);
+    }
+    arrest(`第 ${S.q.number} 题：${grade.fatal.consequence}`);
+    return false;
+  },
+  completeWritten(text,simulated=false,grade=null){
     if(!S.running||S.paused||S.qPhase!=='ask'||S.q.type!=='written') return null;
-    if(text?.trim()) Engine.saveAnswer(text);
-    if(!assessOperation(true)) return null;
+    if(grade){
+      if(!grade.fatal&&grade.source==='deepseek'&&S.operation?.crisis&&S.mechanics.status==='running'
+        &&grade.points.length&&!grade.points.some(point=>point.earned)){
+        grade={...grade,fatal:{
+          id:'no_effective_crisis_response',
+          evidence:text.trim(),
+          consequence:'危机尚未稳定，最终作答未命中任何得分点，模拟抢救失败',
+        }};
+      }
+      if(!Engine.recordWrittenGrade(text,grade)) return null;
+      if(S.operation) M.recordWrittenGrade(S.mechanics,grade);
+    }else{
+      if(text?.trim()) Engine.saveAnswer(text);
+      if(!assessOperation(true)) return null;
+    }
     const q=S.q;
+    const earned=grade?.points.filter(point=>point.earned).length;
+    const full=!grade||earned===grade.points.length;
     S.qStat.simulated=simulated;
+    if(grade&&!full) S.qStat.wrong++;
     S.qPhase='solved'; applyEffect(q.onSolve);
     if(q.mark) addMark(q.mark);
-    S.score++; finishQuestion();
-    log((simulated?'模拟通过：':'已完成练习：')+q.text,'ok');
+    if(full) S.score++;
+    finishQuestion();
+    const title=grade?`AI 核验 ${earned}/${grade.points.length}：`:simulated?'模拟通过：':'已完成练习：';
+    log(title+q.text,full?'ok':'info');
     return q;
   },
   confirmAirway(){
@@ -571,10 +608,10 @@ const Engine={
     log('挑战结束 · '+S.cause,'bad');
     return true;
   },
-  completeReview(answer,simulated=false,handoff=null,duration=null){
+  completeReview(answer,simulated=false,handoff=null,duration=null,grade=null){
     if(S.qPhase!=='review'||(!simulated&&!answer.trim())) return false;
     S.qPhase='complete'; S.won=true;
-    S.reviewResult={answer:answer.trim(),simulated,duration};
+    S.reviewResult={answer:answer.trim(),simulated,duration,grade};
     if(S.mechanics&&handoff) M.recordHandoff(S.mechanics,handoff.choice,handoff.label,handoff.note);
     log(simulated?'模拟通过：术后复盘':'术后复盘：'+S.reviewResult.answer,'info');
     return true;

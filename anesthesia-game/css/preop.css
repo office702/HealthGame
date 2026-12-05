@@ -309,6 +309,7 @@ body.monitor-off[data-phase=operative] .sidenav{top:16px}
 #entrySubmit:not([hidden])~#okBtn{background:#13343e;color:#d6ecf1;box-shadow:none;border:1px solid var(--line2)}
 body[data-phase=operative] #prepNav{width:auto;min-width:60px;padding-inline:7px;white-space:nowrap}
 #inductionDoses{display:grid;grid-template-columns:minmax(4.5em,1.2fr) minmax(4em,1fr) minmax(3.5em,.7fr);gap:7px;align-items:center;margin:12px 0}
+#inductionDoseDefaults{grid-column:1/-1;justify-self:start;max-width:100%;height:auto;min-height:38px;white-space:normal}
 #inductionDoses input,#inductionDoses select{width:100%;min-width:0;min-height:38px;padding:6px;color:var(--txt);background:#102c37;border:1px solid var(--line2);border-radius:7px;font:inherit}
 #inductionChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
 .case-table-scroll{max-width:100%;overflow:auto;margin:8px 0}

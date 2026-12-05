@@ -1,5 +1,5 @@
 /* LMX 第 7–16 题的病例问答与复盘。 */
-window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScenePhoto, questionByNumber}) {
+window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScenePhoto}) {
   const panel = document.querySelector('#operativeTeaching');
   const report = document.querySelector('#gasReport');
   let question, firstReply, selected, followupActive;
@@ -21,8 +21,9 @@ window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScen
       const drugs=document.createElement('fieldset');
       drugs.className='prep-group';
       drugs.id='inductionChoices';
+      const preset=window.AnswerGrading.prefill?.inductionDrugs;
       drugs.innerHTML='<legend>诱导用药（可多选）</legend>'+config.drugs.map((drug,i)=>
-        `<label><input type="checkbox" value="${i}"> ${escapeHTML(drug.name)}</label>`).join('');
+        `<label><input type="checkbox" value="${i}"${preset?.includes(drug.name)?' checked':''}> ${escapeHTML(drug.name)}</label>`).join('');
       panel.append(drugs);
     }
     if(q.number===10){
@@ -69,17 +70,28 @@ window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScen
     followupActive=true;
     panel.querySelector('.teaching-note')?.remove();
     renderNote(lesson(question).followupNote);
-    input.value='';
+    input.value=window.AnswerGrading.example(question.number,2);
     if(question.number===7){
       panel.querySelector('#inductionChoices').remove();
       const doses=document.createElement('div');
       doses.id='inductionDoses';
-      doses.innerHTML=selected.map(({name},i)=>`
+      const withDefaults=selected.some(drug=>Number.isFinite(drug.dose)&&drug.dose>0&&drug.unit);
+      doses.innerHTML=(withDefaults?'<button id="inductionDoseDefaults" class="btn ghost" type="button">填入本例预设剂量</button>':'')+selected.map(({name,unit},i)=>`
         <label for="induction-dose-${i}">${escapeHTML(name)}</label>
         <input type="number" min="0" step="any" inputmode="decimal" id="induction-dose-${i}" aria-label="${escapeHTML(name)}总量">
-        <select aria-label="${escapeHTML(name)}单位"><option value="">单位</option><option>mg</option><option>μg</option></select>
+        <select aria-label="${escapeHTML(name)}单位"><option value="">单位</option><option${unit==='mg'?' selected':''}>mg</option><option${unit==='μg'?' selected':''}>μg</option></select>
       `).join('');
       panel.append(doses);
+      if(withDefaults) doses.querySelector('#inductionDoseDefaults').onclick=()=>{
+        const units=doses.querySelectorAll('select');
+        selected.forEach(({dose,unit},i)=>{
+          const input=doses.querySelector(`#induction-dose-${i}`);
+          if(input.value||!Number.isFinite(dose)||dose<=0||!unit) return;
+          input.value=dose;
+          units[i].value=unit;
+        });
+      };
+      if(window.AnswerGrading.prefill) doses.querySelector('#inductionDoseDefaults')?.click();
       const links=selected.filter(drug=>drug.label).map(drug=>`<li>${labelLink(drug,drug.name)}</li>`);
       if(links.length){
         const labels=document.createElement('details');
@@ -114,11 +126,12 @@ window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScen
   function submit(input) {
     const q=question, item=lesson(q), text=input.value.trim();
     if(q.number===7){
-      if(!firstReply){
-        selected=[...panel.querySelectorAll('#inductionChoices input:checked')].map(el=>config.drugs[Number(el.value)]);
-        if(!selected.length){ notify('请至少选择一种诱导药物。'); return null; }
-        firstReply=[`诱导选择：${selected.map(drug=>drug.name).join('、')}`,text&&`用药与维持思路：${text}`].filter(Boolean).join('\n');
-        return {next:true, roundFeedback:`已记录你的用药选择：${selected.map(drug=>drug.name).join('、')}。`};
+      if(!followupActive){
+        const drugs=[...panel.querySelectorAll('#inductionChoices input:checked')].map(el=>config.drugs[Number(el.value)]);
+        if(!drugs.length){ notify('请至少选择一种诱导药物。'); return null; }
+        const names=drugs.map(drug=>drug.name).join('、');
+        const answer=[`诱导选择：${names}`,text&&`用药与维持思路：${text}`].filter(Boolean).join('\n');
+        return {next:true,answer,accept(){ selected=drugs; firstReply=answer; },roundFeedback:`已记录你的用药选择：${names}。`};
       }
       const doses=new Map();
       const units=panel.querySelectorAll('#inductionDoses select');
@@ -136,27 +149,20 @@ window.createOperativeTeaching = function (config, {escapeHTML, notify, loadScen
       return {answer:[firstReply,`拟用总量：${wrote}`,text&&`补充：${text}`].filter(Boolean).join('\n'), feedback:doseFeedback(doses,q), speech:item.closing};
     }
     if(!text){ notify('请先填写你的判断与处理。'); input.focus(); return null; }
-    if(item.followup&&!firstReply){
-      firstReply=text;
-      return {next:true, roundFeedback:item.roundFeedback||'已记录你的初步判断。'};
+    if(item.followup&&!followupActive){
+      return {next:true,answer:text,accept(){ firstReply=text; },roundFeedback:item.roundFeedback||'已记录你的初步判断。'};
     }
     const answer=firstReply ? `初步判断：${firstReply}\n追问作答：${text}` : text;
     const caseNote=q.number===15 ? '病例复盘记录回收并回输自体血 350 mL，指出胆道感染与胆汁污染风险。病程记录于 23:40 带管转入 SICU。'
       : q.number===14 ? '病例血气记录血钾 6.4～6.5 mmol/L。随后记录了碳酸氢钠、胰岛素与葡萄糖等处置。'
       : q.context;
-    let feedback=`<p>${escapeHTML(item.recap)}</p>`+
+    const feedback=`<p>${escapeHTML(item.recap)}</p>`+
       (caseNote?`<div class="exp clinical-copy"><em>本例病程记录</em>${escapeHTML(caseNote)}</div>`:'');
-    if(q.number===10){
-      for(const [number,title] of [[12,'输血参考要点'],[15,'自体血回输适应证与禁忌证']]){
-        const reference=questionByNumber(number)?.reference;
-        if(reference) feedback+=`<details class="exp clinical-copy"><summary>${title}</summary>${escapeHTML(reference)}</details>`;
-      }
-    }
     return {answer,feedback,speech:item.recap};
   }
 
   function lock(){
-    panel.querySelectorAll('input, select').forEach(control=>control.disabled=true);
+    panel.querySelectorAll('input, select, #inductionDoseDefaults').forEach(control=>control.disabled=true);
   }
 
   function draft(input){

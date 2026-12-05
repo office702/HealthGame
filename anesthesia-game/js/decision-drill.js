@@ -39,8 +39,8 @@ window.createDecisionDrill = function (panel, config, {setActive, refreshVitals,
     if(!panel.hidden) renderLaunch();
   }
   function renderLaunch(){
-    const heading=element('h3','处置演练');
-    const intro=element('p','从本例最初一次血压下降开始，可以回到同一决策点重选。');
+    const heading=element('h3','处置演练（可选）');
+    const intro=element('p','在同一个低血压决策点尝试不同操作。可以直接提交本题作答。');
     panel.replaceChildren(heading,intro,button('开始处置演练',start,'primary'));
   }
   function start(){

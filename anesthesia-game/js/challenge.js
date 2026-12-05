@@ -10,7 +10,12 @@ const cue=line=>{
 window.createCaseMechanicsControls=function(engine,onOperation){
   const $=id=>document.getElementById(id);
   const panel=$('challengePanel');
+  const optional=$('challengeOptional');
   const card=$('challengeCard');
+  const sceneRequests=$('sceneRequests');
+  const sceneSlot=$('sceneActionSlot');
+  const quizSlot=$('challengePanelSlot');
+  const crisisTimer=$('sceneCrisisSeconds');
   const ghost=$('caseGhost');
   const buttons=new Map();
   let rendered='';
@@ -18,24 +23,33 @@ window.createCaseMechanicsControls=function(engine,onOperation){
 
   function update(){
     const state=engine.state, run=state.mechanics;
+    const hideScene=card.hidden&&(panel.hidden||panel.parentElement!==sceneSlot||state.qPhase==='decision');
+    if(sceneRequests.hidden!==hideScene) sceneRequests.hidden=hideScene;
     if(!panel.hidden){
-      const disabled=paused()||state.qPhase!=='ask';
+      const disabled=paused()||state.grading||state.qPhase!=='ask';
       const reserve=Math.round(run.reserve);
       const key=[disabled,run.status,run.used.size,reserve,run.feedback].join('|');
       if(key!==rendered){
         rendered=key;
         const message=run.status==='stable' ? run.feedback+' 请继续作答。'
-          : run.feedback || '可先操作，也可提交作答，由系统代行模拟操作并计时。';
+          : run.feedback || '可直接提交主线作答。场景操作会影响模拟用时和监护。';
         $('challengeReserve').textContent=reserve;
         $('challengeFeedback').textContent=message;
         for(const [action,button] of buttons) button.disabled=disabled||!M.canAct(run,action);
+      }
+      if(!crisisTimer.hidden){
+        const seconds=Math.max(0,Math.ceil(run.remaining));
+        const time=run.status==='running'?`${seconds} 秒`:run.status==='timeout'?'处置超时'
+          :run.status==='fatal'?'处置失败':'已稳定';
+        if(crisisTimer.textContent!==time) crisisTimer.textContent=time;
+        crisisTimer.toggleAttribute('data-urgent',run.status==='timeout'||(run.status==='running'&&seconds<=10));
       }
     }
     if(!card.hidden){
       const request=run.interlude;
       const waiting=request.status==='waiting';
-      const seconds=Math.max(0,Math.ceil(request.expires-run.elapsed));
-      const status=waiting?seconds+' 秒':'已记录';
+      const seconds=Math.max(0,Math.ceil(request.expires-run.elapsed-1e-7));
+      const status=waiting?seconds+' 秒':request.status==='expired'?'已超时':'已记录';
       if($('challengeCardSeconds').textContent!==status) $('challengeCardSeconds').textContent=status;
       $('challengeDelegate').disabled=$('challengeDefer').disabled=!waiting||paused();
       if($('challengeCardResult').textContent!==(request.result||'')) $('challengeCardResult').textContent=request.result||'';
@@ -48,17 +62,22 @@ window.createCaseMechanicsControls=function(engine,onOperation){
     const request=state.stage?.id==='surgery-n5'&&state.mechanics?.interlude;
     ghost.hidden=true;
     ghost.open=false;
-    panel.hidden=!phase;
+    panel.hidden=!phase||(!phase.crisis&&!state.practice);
     card.hidden=!request;
+    const slot=phase?.crisis?sceneSlot:quizSlot;
+    if(panel.parentElement!==slot) slot.append(panel);
+    crisisTimer.hidden=!phase?.crisis;
     if(request){
       $('challengeCardPrompt').textContent=request.prompt;
       $('challengeDelegate').textContent=request.delegate;
     }
     if(phase){
-      $('challengeQuestion').textContent=phase.title+' · 模拟操作';
+      $('challengeQuestion').textContent=phase.title;
       $('challengeReserveLabel').hidden=phase.monitor===false;
       $('challengePrompt').textContent=phase.prompt;
       $('challengeVoice').textContent=phase.voice;
+      optional.open=false;
+      optional.hidden=!!state.practice&&phase.number===8;
       buttons.clear();
       for(const action of phase.actions){
         const button=document.createElement('button');
@@ -87,8 +106,9 @@ window.createCaseMechanicsControls=function(engine,onOperation){
 
   return {
     render, update,
+    showCrisisCue(text,role){ $('challengeVoice').textContent=`${role}：${text}`; },
     get questionCue(){
-      return engine.state.operation ? cue(engine.state.operation.voice) : null;
+      return !panel.hidden&&engine.state.operation ? cue(engine.state.operation.voice) : null;
     },
     get requestCue(){
       const request=engine.state.mechanics?.interlude;

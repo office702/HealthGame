@@ -36,6 +36,7 @@ import zipfile
 
 import auth
 import case_parser
+import grading
 import publish_case
 from xlsx_io import read_workbook, write_cells, FileLocked, split_ref
 
@@ -254,6 +255,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == grading.API_PATH:
+            return grading.handle_grade_request(self)
         if not path.startswith('/api/'):
             self.send_error(405)
             return

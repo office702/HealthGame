@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>临床镜像 · 麻醉教学模拟</title>
 <script src="js/text-size.js?v=20261126_01"></script>
-<link rel="stylesheet" href="css/app.css?v=20261204_05">
-<link rel="stylesheet" href="css/preop.css?v=20261204_11">
+<link rel="stylesheet" href="css/app.css?v=20261205_03">
+<link rel="stylesheet" href="css/preop.css?v=20261204_13">
 <link rel="stylesheet" href="css/results.css?v=20261204_07">
-<link rel="stylesheet" href="css/challenge.css?v=20261204_11">
+<link rel="stylesheet" href="css/challenge.css?v=20261205_01">
 </head>
 <body data-phase="preop">
 
@@ -98,9 +98,10 @@
     </div>
     <div class="subtitle" id="subtitle"><b id="subWho">巡回护士</b><span id="subTxt"></span></div>
     <div class="scene-requests" id="sceneRequests" hidden>
+      <div id="sceneActionSlot" class="scene-action-slot"></div>
       <section id="challengeCard" class="challenge-card" aria-labelledby="challengeCardHeading" hidden>
         <div class="scene-request-head">
-          <h3 id="challengeCardHeading">术中沟通请求</h3><span id="challengeCardSeconds"></span>
+          <h3 id="challengeCardHeading">可选沟通 · 巡回护士</h3><span id="challengeCardSeconds"></span>
         </div>
         <p class="challenge-voice" id="challengeCardPrompt"></p>
         <div class="challenge-actions">
@@ -142,7 +143,7 @@
     <!-- 右：当前考题（样式同术中「当前考点」） -->
     <section class="preop-question" aria-labelledby="preopQuestionTitle">
       <div class="quiz-head">
-        <span class="qh-title"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span id="preopQuestionTitle">当前考题</span></span>
+        <span class="qh-title"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span id="preopQuestionTitle">主线考题</span></span>
         <div style="display:flex;align-items:center;gap:6px">
           <button type="button" class="speech-toggle-btn" id="preopSpeechBtn" title="点击朗读或重播考题">🔊 播报</button>
           <span class="qtimer" id="preopTimer"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><b id="preopTime">01:40</b></span>
@@ -165,7 +166,7 @@
           <p id="preopCommunicationClue" role="status" hidden></p>
         </div>
         <section id="preopHistoryClue" class="challenge-inline" aria-labelledby="preopHistoryHeading" hidden>
-          <h3 id="preopHistoryHeading">模拟补充病史</h3>
+          <h3 id="preopHistoryHeading">补充病史（可选）</h3>
           <p id="preopHistoryText" role="status"></p>
           <button id="preopHistoryAction" type="button"></button>
         </section>
@@ -193,7 +194,7 @@
   <!-- 右侧当前考点 -->
   <section class="quiz" id="quiz">
     <div class="quiz-head">
-      <span class="qh-title"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span id="quizHeading">当前考点</span></span>
+      <span class="qh-title"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span id="quizHeading">主线考题</span></span>
       <div style="display:flex;align-items:center;gap:6px">
         <button type="button" class="speech-toggle-btn" id="quizSpeechBtn" title="点击朗读或重播考题">🔊 播报</button>
         <span class="qtimer" id="qTimer"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><b id="qTime">00:00</b></span>
@@ -211,12 +212,16 @@
       <div id="challengePanelSlot">
         <section class="challenge-inline" id="challengePanel" aria-labelledby="challengeQuestion" hidden>
           <div class="challenge-inline-head">
-            <h3 id="challengeQuestion"></h3><span id="challengeReserveLabel">循环储备 <b id="challengeReserve"></b></span>
+            <h3 id="challengeQuestion"></h3>
+            <span class="challenge-readouts"><span id="challengeReserveLabel">循环储备 <b id="challengeReserve"></b></span><span id="sceneCrisisSeconds" hidden></span></span>
           </div>
-          <p id="challengePrompt"></p>
           <p class="challenge-voice" id="challengeVoice"></p>
-          <div id="challengeActions" class="challenge-actions"></div>
-          <p class="challenge-feedback" id="challengeFeedback" role="status"></p>
+          <details class="optional-interaction" id="challengeOptional">
+            <summary>可选操作</summary>
+            <p id="challengePrompt"></p>
+            <div id="challengeActions" class="challenge-actions"></div>
+            <p class="challenge-feedback" id="challengeFeedback" role="status"></p>
+          </details>
         </section>
       </div>
       <section id="firstHypotensionDrill" class="decision-drill" aria-label="第一次低血压处置演练" hidden></section>
@@ -236,7 +241,7 @@
       </details>
       <div id="operativeTeaching" hidden></div>
       <div class="q-type" id="qType"></div>
-      <textarea class="q-input" id="qInput" rows="6" aria-labelledby="qType" placeholder="请写出你的判断与处置……&#10;例如：首先……，同时……，并观察……"></textarea>
+      <textarea class="q-input" id="qInput" rows="6" maxlength="1500" aria-labelledby="qType" placeholder="请写出你的判断与处置……&#10;例如：首先……，同时……，并观察……"></textarea>
       <button type="button" class="btn ghost voice-stub" data-voice-for="qInput" aria-controls="qInput">语音输入</button>
       <button type="button" class="btn ghost voice-stub" id="qSave">提交作答</button><span id="qSaved" role="status" hidden>已记录</span>
       <div class="q-note" id="qNote">当前为演示版本：作答内容会记录到复盘，判分请使用下方「模拟回答」按钮。</div>
@@ -333,8 +338,11 @@
       <p class="visit-speaker" id="postopSpeaker" hidden>带教老师</p>
       <label class="q-text" id="postopQuestion" for="postopAnswer"></label>
       <details class="question-context"><summary>术后病程与检验资料</summary><p id="postopContext"></p></details>
-      <section class="challenge-inline" id="postopHandoff" aria-labelledby="postopHandoffTitle" hidden>
-        <div class="challenge-inline-head"><h3 id="postopHandoffTitle">交给接手同事</h3></div>
+      <textarea class="q-input" id="postopAnswer" rows="4" maxlength="1500" placeholder="记录你的判断和可改进之处"></textarea>
+      <button type="button" class="btn ghost voice-stub" data-voice-for="postopAnswer" aria-controls="postopAnswer">语音输入</button>
+      <p id="postopStatus" role="status"></p>
+      <details class="challenge-inline optional-interaction" id="postopHandoff" hidden>
+        <summary>术后交接（可选）</summary>
         <p id="postopHandoffClues"></p>
         <label for="postopHandoffChoice">你的交接回应（可选）</label>
         <select id="postopHandoffChoice">
@@ -344,10 +352,7 @@
           <option value="received">先转交记录，请接手同事核对</option>
         </select>
         <p id="postopHandoffFeedback" role="status"></p>
-      </section>
-      <textarea class="q-input" id="postopAnswer" rows="4" placeholder="记录你的判断和可改进之处"></textarea>
-      <button type="button" class="btn ghost voice-stub" data-voice-for="postopAnswer" aria-controls="postopAnswer">语音输入</button>
-      <p id="postopStatus" role="status"></p>
+      </details>
       </div>
       <div class="card-btns review-actions">
         <button class="btn ghost" id="postopPracticeExit" data-practice-exit type="button" hidden>退出重练</button>
@@ -521,12 +526,21 @@
   </div>
 </dialog>
 
+<dialog id="phaseReview" aria-labelledby="phaseReviewTitle" aria-describedby="phaseReviewMessage phaseReviewPoints">
+  <section class="phase-review-copy">
+    <p class="phase-review-label" id="phaseReviewLabel"></p>
+    <h2 id="phaseReviewTitle" tabindex="-1"></h2>
+    <p class="phase-review-message" id="phaseReviewMessage"></p>
+    <p class="phase-review-points" id="phaseReviewPoints"></p>
+  </section>
+</dialog>
+
 <script src="cases/index.js"></script>
 <script src="cases/lmx-liver/visit-pilot.js?v=20261201_04"></script>
 <script src="cases/lmx-liver/plan-pilot.js?v=20261201_01"></script>
 <script src="cases/lmx-liver/entry-pilot.js?v=20261204_09"></script>
-<script src="cases/lmx-liver/operative-pilot.js?v=20261204_02"></script>
-<script src="js/case-loader.js?v=20261125_01"
-  data-scripts="js/audio.js?v=20261201_04,js/challenge-scenarios.js?v=20261204_07,js/challenge-engine.js?v=20261204_08,js/engine.js?v=20261204_08,js/preop.js?v=20261204_07,js/operative-teaching.js?v=20261204_05,js/scene-monitors.js?v=20261202_03,js/ability-review.js?v=20261204_05,js/decision-drill.js?v=20261202_09,js/challenge-report.js?v=20261204_07,js/challenge.js?v=20261204_11,js/results.js?v=20261204_07,js/ui.js?v=20261204_11"></script>
+<script src="cases/lmx-liver/operative-pilot.js?v=20261205_01"></script>
+<script src="js/case-loader.js?v=20261205_04"
+  data-scripts="js/grading.js?v=20261205_06,js/audio.js?v=20261201_04,js/challenge-scenarios.js?v=20261204_07,js/challenge-engine.js?v=20261205_02,js/engine.js?v=20261205_03,js/preop.js?v=20261205_05,js/operative-teaching.js?v=20261205_03,js/scene-monitors.js?v=20261202_03,js/ability-review.js?v=20261205_01,js/decision-drill.js?v=20261205_01,js/challenge-report.js?v=20261205_01,js/challenge.js?v=20261205_01,js/results.js?v=20261205_03,js/ui.js?v=20261205_07"></script>
 </body>
 </html>

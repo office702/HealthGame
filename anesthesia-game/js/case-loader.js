@@ -8,7 +8,8 @@
   const loader=document.currentScript;
   const scripts=(loader.dataset.scripts||'').split(',').map(s=>s.trim()).filter(Boolean);
   const list=window.CASE_INDEX||[];
-  const wanted=new URLSearchParams(location.search).get('case');
+  const params=new URLSearchParams(location.search);
+  const wanted=params.get('case');
   const pick=list.find(c=>c.id===wanted) || (!wanted && list.length===1 ? list[0] : null);
 
   function message(html){
@@ -41,6 +42,10 @@
     const back=document.createElement('a');
     back.className='icon-btn case-switch'; back.href='./'; back.title='切换病例'; back.textContent='⇄';
     document.querySelector('.top-right')?.prepend(back);
+  }
+  const prefill=params.get('prefill')??document.querySelector('meta[name="healthgame-prefill"]')?.content;
+  if(pick.id==='lmx-liver'&&(prefill==='1'||prefill==='default')){
+    scripts.unshift('cases/lmx-liver/grading-examples.js?v=20261205_02');
   }
   // 先取场景图片的最新清单（文件夹里新放的图刷新即可随机到），取不到就用发布时记录的清单。
   // async=false：动态插入的脚本按插入顺序执行，游戏脚本运行时病例数据已就绪。

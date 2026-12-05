@@ -1,4 +1,4 @@
-"""Run a temporary, read-only public preview of the teaching game."""
+"""Serve a temporary public game snapshot with real grading."""
 
 import functools
 import http.server
@@ -10,6 +10,13 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
+from urllib.parse import urlsplit
+
+if __package__:
+    from . import grading
+else:
+    import grading
 
 
 GAME = Path(__file__).resolve().parents[1] / "anesthesia-game"
@@ -19,6 +26,7 @@ ASSET_EXTENSIONS = {
     ".ogg", ".mp3", ".wav", ".m4a", ".woff", ".woff2",
 }
 PRIVATE_FOLDERS = ("现实场景实拍", "原始资料", "参考资料")
+QUICK_TUNNEL_RETRY_DELAYS = (15, 30)
 
 
 def cloudflared_path():
@@ -64,20 +72,56 @@ def copy_preview(destination):
     (cases / "index.js").write_text(
         "window.CASE_INDEX = " + json.dumps(selected, ensure_ascii=False) + ";\n", encoding="utf-8"
     )
-    shutil.copyfile(GAME / "cases" / CASE / "case.js", cases / CASE / "case.js")
+    for name in ("case.js", "visit-pilot.js", "plan-pilot.js", "entry-pilot.js", "operative-pilot.js", "grading-examples.js"):
+        shutil.copyfile(GAME / "cases" / CASE / name, cases / CASE / name)
 
     page = (GAME / "index.html").read_text(encoding="utf-8")
     page = re.sub(r'<a\b[^>]*\bhref=["\']/admin/["\'][^>]*>.*?</a>', "", page, flags=re.DOTALL | re.IGNORECASE)
+    page = page.replace("</head>", '<meta name="healthgame-prefill" content="default">\n</head>', 1)
     (destination / "index.html").write_text(page, encoding="utf-8")
 
 
 class PreviewHandler(http.server.SimpleHTTPRequestHandler):
+    def do_POST(self):
+        if urlsplit(self.path).path == grading.API_PATH:
+            return grading.handle_grade_request(self, require_origin=True)
+        self.send_error(404)
+
     def list_directory(self, path):
         self.send_error(404)
         return None
 
     def log_message(self, format, *args):
         pass
+
+
+def run_tunnel(executable, port):
+    process = subprocess.Popen(
+        [executable, "tunnel", "--protocol", "http2", "--url", f"http://127.0.0.1:{port}"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+    )
+    public_url = None
+    rate_limited = False
+    try:
+        for line in process.stdout:
+            url = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+            if url and public_url is None:
+                public_url = url[0]
+                print(f"Public URL: {public_url}", flush=True)
+            elif " INF " not in line and line.strip():
+                print(line.rstrip(), flush=True)
+            if "quick tunnel provisioning failed with status 429" in line.lower():
+                rate_limited = True
+        return process.wait(), rate_limited and public_url is None
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        process.stdout.close()
 
 
 def run_preview():
@@ -88,28 +132,19 @@ def run_preview():
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            process = subprocess.Popen(
-                [executable, "tunnel", "--protocol", "http2", "--url", f"http://127.0.0.1:{port}"],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
-            )
             try:
                 print("Opening a temporary public link. Press Ctrl+C to stop.", flush=True)
-                for line in process.stdout:
-                    url = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
-                    if url:
-                        print(f"Public URL: {url[0]}", flush=True)
-                    elif " ERR " in line or " WRN " in line:
-                        print(line.rstrip(), flush=True)
-                raise RuntimeError(f"cloudflared stopped with code {process.wait()}.")
+                for delay in (*QUICK_TUNNEL_RETRY_DELAYS, None):
+                    exit_code, rate_limited = run_tunnel(executable, port)
+                    if not rate_limited:
+                        if exit_code == 0:
+                            return
+                        raise RuntimeError(f"cloudflared stopped with code {exit_code}.")
+                    if delay is None:
+                        raise RuntimeError("Cloudflare still refuses new Quick Tunnels (HTTP 429). Try again later.")
+                    print(f"Cloudflare refused tunnel creation (HTTP 429). Retrying in {delay}s...", flush=True)
+                    time.sleep(delay)
             finally:
-                if process.poll() is None:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait()
-                process.stdout.close()
                 server.shutdown()
 
 

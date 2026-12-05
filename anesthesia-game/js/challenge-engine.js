@@ -213,12 +213,14 @@ function answerInterlude(state, choice){
   const item = state.interlude;
   if(item?.status !== 'waiting') return false;
   const delegated = choice === 'delegate';
+  const expired = choice === 'expired';
   const cost = delegated ? 2 : 0;
   const start = state.elapsed;
   state.elapsed += cost;
-  item.status = delegated ? 'delegated' : 'deferred';
-  item.result = delegated ? '事项已交由同事处理，交接时可查看办理结果。' : '事项已登记到术后交接待办。';
-  const title = delegated ? item.delegate : choice === 'expired' ? '沟通时限结束，转入交接' : '稍后处理，转入交接';
+  item.status = delegated ? 'delegated' : expired ? 'expired' : 'deferred';
+  item.result = delegated ? '事项已交由同事处理，交接时可查看办理结果。'
+    : expired ? '沟通请求超时，已转入术后交接待办。' : '事项已登记到术后交接待办。';
+  const title = delegated ? item.delegate : expired ? '沟通时限结束，转入交接' : '稍后处理，转入交接';
   const row = add(state,'event',title,item.result,null,start,cost,null);
   row.where = item.title;
   return true;
@@ -249,16 +251,20 @@ function recordWarning(state){
   return cue;
 }
 
-function enterQuestion(state, number, record){
+function enterQuestion(state, number, record, answerLimit){
   const index = phases.findIndex(item => item.number === number);
   if(index < 0 || index === state.index) return null;
-  if(state.status === 'timeout'){
+  if(state.status === 'timeout'||state.status === 'reviewed'){
     const before = checkpoint(state);
     state.reserve = Math.max(state.reserve, 58);
     add(state, 'event', '带教接手', '已记录险情，教学情境恢复后进入下一题。', before);
   }
   state.status = 'running';
   state.index = index;
+  if(answerLimit&&!phase(state).crisis){
+    // 正式考题使用题目时限。重练时保留独立的模拟操作时限。
+    state.phases[index]={...phase(state),limit:answerLimit,drain:0};
+  }
   state.reserve = phase(state).initially ?? state.reserve;
   state.feedback = '';
   setBaseline(state,record);
@@ -287,7 +293,9 @@ function completePhase(state, status, note){
   state.status = status;
   state.feedback = note;
   state.evaluations.push({ number:phase(state).number, status, duration:clock(state.elapsed - state.phaseStart), reserve:checkpoint(state).reserve });
-  add(state, status, status === 'passed' ? '操作目标完成' : phase(state).crisis ? '危机未解除' : '本题操作超时', note);
+  const title=status==='passed'?'操作目标完成':status==='fatal'?'患者模拟死亡'
+    :status==='reviewed'?'带教接手':phase(state).crisis?'危机未解除':'本题操作超时';
+  add(state, status, title, note);
 }
 
 function tick(state, seconds){
@@ -333,21 +341,27 @@ function act(state, id, automatic = false){
 }
 
 function assess(state, correct){
-  if(state.status === 'timeout') return false;
+  if(state.status==='timeout'||state.status==='fatal') return false;
   if(!correct){
     if(state.status === 'running'){
       recordWait(state);
       const before = checkpoint(state), startTime = state.elapsed;
       const timedOut = advance(state, 4);
-      const entry=add(state,'action','模拟回答错误','重新判断，计入 4 秒模拟耗时。', before, startTime, 4);
+      const penalty=!timedOut&&phase(state).crisis?12:0;
+      state.reserve=bound(state.reserve-penalty);
+      state.lowest=Math.min(state.lowest,state.reserve);
+      const note=penalty?'重新判断，计入 4 秒模拟耗时，循环储备额外下降 12 点。':'重新判断，计入 4 秒模拟耗时。';
+      state.feedback=note;
+      const entry=add(state,'action','模拟回答错误',note,before,startTime,4);
       entry.actionId='wrong-answer';
       state.last = {time:state.elapsed, vitals:checkpoint(state)};
       if(timedOut) completePhase(state,'timeout','作答期间时限或循环储备已耗尽。');
+      else if(penalty&&state.reserve===0) completePhase(state,'fatal','危机处置错误，循环储备耗尽，患者模拟死亡。');
     }else if(state.status === 'stable'){
       const entry=add(state,'event','模拟回答错误','处置已完成，继续组织原题答案。');
       entry.actionId='wrong-answer';
     }
-    return state.status !== 'timeout';
+    return state.status!=='timeout'&&state.status!=='fatal';
   }
   if(state.status === 'running'){
     for(const id of phase(state).prerequisites || []) if(state.status === 'running' && !state.used.has(id)) act(state,id,true);
@@ -360,5 +374,17 @@ function assess(state, correct){
   return false;
 }
 
-window.CaseMechanics = { phases, replies, practiceGroups, phase, checkpoint, supports, enterQuestion, create, tick, act, canAct, assess, recordPreop, openInterlude, tickInterlude, answerInterlude, recordHandoff, recordWarning };
+function recordWrittenGrade(state, grade){
+  recordWait(state);
+  if(grade.fatal){
+    state.reserve=state.lowest=0;
+    completePhase(state,'fatal',grade.fatal.consequence);
+  }else if(grade.points.every(point=>point.earned)){
+    completePhase(state,'passed','已命中本题全部得分点。');
+  }else{
+    completePhase(state,'reviewed','部分得分点未命中，带教接手并继续病例。');
+  }
+}
+
+window.CaseMechanics = { phases, replies, practiceGroups, phase, checkpoint, supports, enterQuestion, create, tick, act, canAct, assess, recordWrittenGrade, recordPreop, openInterlude, tickInterlude, answerInterlude, recordHandoff, recordWarning };
 })();

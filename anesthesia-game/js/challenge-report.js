@@ -16,7 +16,7 @@ function write(key,data){
 }
 
 function challengeOutcome(run,won){
-  const failed=critical.filter(phase=>run.evaluations.some(row=>row.number===phase.number&&row.status==='timeout'));
+  const failed=critical.filter(phase=>run.evaluations.some(row=>row.number===phase.number&&['timeout','fatal','reviewed'].includes(row.status)));
   const passed=won&&critical.every(phase=>run.evaluations.some(row=>row.number===phase.number&&row.status==='passed'));
   return {passed,failed:failed.map(phase=>phase.number)};
 }
@@ -55,8 +55,8 @@ function nodeStatistics(run){
   });
 }
 function reviewNumber(run){
-  const timedOut=run.evaluations.find(row=>row.status==='timeout');
-  return timedOut?.number??run.history.find(item=>item.delayed||item.actionId==='wrong-answer')?.number??M.phase(run)?.number;
+  const failure=run.evaluations.find(row=>['timeout','fatal'].includes(row.status));
+  return failure?.number??run.history.find(item=>item.delayed||item.actionId==='wrong-answer')?.number??M.phase(run)?.number;
 }
 function ghostKey(run,number){ return ['case.comments.v2',run.caseId,run.version,number].join('.'); }
 

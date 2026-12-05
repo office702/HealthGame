@@ -19,18 +19,18 @@ const priority=[8,11,13,14,7,5,6,9,10,12,15,1,2,3,4,16];
 const hasAnswer=row=>!!row.reply?.trim()&&!row.simulated&&!row.timedOut;
 const percent=(hit,total)=>Math.round(hit*100/total);
 
-function summarize(rows,totalQuestions,completed){
+function summarize(rows,totalQuestions,completed,gradedMode=false){
   const questions=new Map();
   const simulatedQuestions=new Set();
   const points=rows.flatMap(row=>{
     const simulated=row.simulated&&!row.timedOut;
-    const actual=hasAnswer(row)&&row.points.length>0;
-    const assessed=actual||(simulated&&row.points.length>0);
+    const actual=(gradedMode?row.source==='deepseek':hasAnswer(row))&&row.points.length>0;
+    const assessed=actual||((simulated||gradedMode&&row.timedOut)&&row.points.length>0);
     if(simulated) simulatedQuestions.add(row.number);
     const question=questions.get(row.number)??{actual:true,assessed:true};
     questions.set(row.number,{actual:question.actual&&actual,assessed:question.assessed&&assessed});
-    return row.points.map(([label,hit])=>({
-      row,label,assessed,hit:assessed&&(simulated||hit),
+    return row.points.map(([label,hit,evidence])=>({
+      row,label,evidence,assessed,hit:actual&&hit||assessed&&simulated,
       domain:(row.number===4&&planPointDomains.get(label))||domainByQuestion.get(row.number),
     }));
   });
@@ -50,7 +50,7 @@ function summarize(rows,totalQuestions,completed){
   const actualPoints=evaluated.filter(point=>!point.row.simulated);
   const strength=actualPoints.find(point=>point.hit);
   const [gap]=actualPoints.filter(point=>!point.hit).sort((a,b)=>priority.indexOf(a.row.number)-priority.indexOf(b.row.number));
-  return {axes,points,answered,simulated:simulatedQuestions.size,evaluated:evaluated.length,hitCount,score,strength,gap};
+  return {axes,points,answered,simulated:simulatedQuestions.size,gradedMode,evaluated:evaluated.length,hitCount,score,strength,gap};
 }
 
 window.summarizeAbilityReview=summarize;

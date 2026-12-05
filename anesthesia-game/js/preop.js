@@ -9,7 +9,7 @@
   // 音效（audio.js 未加载时静默跳过）
   const sfx = (name, ...args) => window.SimAudio?.[name]?.(...args);
 
-  function createPreop(config, { loadScenePhoto, shiftSubject, refreshDrawer, onStage, onHandoff, log }) {
+  function createPreop(config, { loadScenePhoto, shiftSubject, refreshDrawer, onStage, onHandoffReview, onHandoff, log }) {
     const byId = id => document.getElementById(id);
     const stages = config.stages;
     const pilot = config.visitPilot;
@@ -17,6 +17,8 @@
     const replies = config.communicationReplies || [];
     const historyClue = config.historyClue;
     const visitReplies = [];
+    const visitGrades = [];
+    const grading = window.AnswerGrading;
     // 朗读只念题干，不念小标题和「考题 N」。
     const questionText = stage => stage.text || String(stage.question || '').replace(/^考题\s*\d+\s*[·.、：:]\s*/, '');
     const states = new Map();
@@ -127,6 +129,7 @@
           stopTimer();
           return;
         }
+        if (state.grading) return;
         timeLeft -= 0.5;
         const sec = Math.ceil(Math.max(0, timeLeft));
         if (sec !== lastSec) {
@@ -201,12 +204,13 @@
       const choices=fields.filter(field=>state.fields[field.id]).map(field=>state.fields[field.id]);
       const reply=visiting ? visitReplies[roundIndex] : [...choices,state.answer.trim()].filter(Boolean).join('。');
       const simulated=state.simulated&&(!visiting||roundIndex>=visitReplies.length);
-      const points=round.points.map(point=>{
+      const grade=visiting?visitGrades[roundIndex]:state.grade;
+      const points=grade?grading.entries(grade):round.points.map(point=>{
         const field=point.field&&fields.find(item=>item.label===point.field);
         const matched=!simulated&&!!(field ? state.fields[field.id]===field.expected : reply&&point.matches?.test(reply));
         return [point.label,matched];
       });
-      return {stage,reply,points,simulated,timedOut:state.timedOut,number:stage.number,label:visiting?`术前访视 · 第 ${roundIndex+1} 轮`:stage.name};
+      return {stage,reply,points,source:grade?.source,simulated,timedOut:state.timedOut,number:stage.number,label:visiting?`术前访视 · 第 ${roundIndex+1} 轮`:stage.name};
     }
 
     function renderVisitReview() {
@@ -221,7 +225,7 @@
       const result = element('p');
       visitReview.append(result);
       for (const [roundIndex, round] of rounds.entries()) {
-        const {stage,reply,simulated,points:checks} = reviewRound(round,roundIndex,visiting);
+        const {stage,reply,simulated,source,points:checks} = reviewRound(round,roundIndex,visiting);
         const details = element('details', null, 'visit-round-review');
         details.open = visiting || roundIndex === 0;
         const title = visiting ? round.question : `考题 ${round.number} · ${stage.name}`;
@@ -231,7 +235,7 @@
         for (const [label,matched] of checks) {
           if (!simulated) total++;
           if (matched) matchedCount++;
-          const status = simulated ? '得分点' : matched ? '命中' : '待复核';
+          const status = simulated ? '得分点' : matched ? '命中' : source==='deepseek'?'未得分':'待复核';
           points.append(element('li', `${status} · ${label}`, matched ? 'point-hit' : ''));
         }
         details.append(points);
@@ -243,7 +247,7 @@
         visitReview.append(details);
       }
       result.textContent = total
-        ? `本地得分点核对 ${matchedCount} / ${total} 项。请结合原回答复核。`
+        ? `得分点命中 ${matchedCount} / ${total} 项。`
         : '本次通过模拟完成，得分点供查看。';
     }
 
@@ -288,7 +292,7 @@
           placeholder.value = '';
           select.append(placeholder, ...field.options.map(option => element('option', option)));
           select.value = state.fields[field.id] || '';
-          select.disabled = state.submitted;
+          select.disabled = state.submitted||state.grading;
           select.addEventListener('change', () => { state.fields[field.id] = select.value; sfx('select'); });
           fieldGroup.append(label, select);
           fields.append(fieldGroup);
@@ -406,13 +410,14 @@
       airway.hidden = !visit || !pilot.views?.length;
       const locked = state.submitted || reviewingVisitRound;
       const answerLabel = byId('preopAnswerLabel');
-      answerLabel.textContent = stage.answerLabel || '作答记录';
+      answerLabel.textContent = (stage.answerLabel || '作答记录')+(grading.prefill?' · 已预填示例':'');
       answerLabel.hidden = answer.hidden = conversation && locked;
       answer.placeholder = stage.answerPlaceholder || '写下你的判断与理由';
       answer.value = state.answer;
       answer.disabled = locked;
       voicePlaceholder.disabled = locked;
       voicePlaceholder.hidden = talkButton.hidden = conversation;
+      simPass.hidden = simFail.hidden = grading.enabled;
       simPass.disabled = simFail.disabled = locked;
       if (state.submitted) {
         if (lastPlanRound()) submitButton.textContent = index === stages.length - 1 ? '确认方案，进入手术当日 →' : '确认方案，继续 →';
@@ -425,13 +430,18 @@
         submitButton.textContent = conversation ? '提交本轮作答' : '提交作答';
       }
       if (reviewingVisitRound) {
-        setFeedback('good', `第 ${visitRoundIndex() + 1} 轮点评`, visitRound().feedback);
+        const grade=visitGrades[visitRoundIndex()];
+        setFeedback(grade&&grade.points.some(point=>!point.earned)?'bad':'good',
+          `第 ${visitRoundIndex() + 1} 轮点评`,
+          [grade&&grading.summary(grade), visitRound().feedback].filter(Boolean).join('\n\n'));
       } else if (state.submitted) {
         const result = state.simulated ? '模拟通过' : '已记录';
         const closing = visit ? pilot.closing : lastPlanRound() ? plan.closing : '';
         const roundFeedback = visit && visitReplies.length === pilot.rounds.length ? visitRound().feedback : '';
+        const grade = visit ? visitGrades.at(-1) : state.grade;
         const title = roundFeedback ? `第 ${visitReplies.length} 轮点评` : `${result} · 参考要点`;
-        setFeedback('good', title, [roundFeedback, stage.reference, closing].filter(Boolean).join('\n\n'));
+        setFeedback(grade&&grade.points.some(point=>!point.earned)?'bad':'good', title,
+          [grade&&grading.summary(grade), roundFeedback, stage.reference, closing].filter(Boolean).join('\n\n'));
       } else {
         feedback.className = 'q-feedback';
         feedback.replaceChildren();
@@ -449,7 +459,12 @@
       const wasPlanning = !!planRound();
       index = nextIndex;
       const stage = currentStage();
-      currentState().startedAt=performance.now();
+      const state=currentState();
+      state.startedAt=performance.now();
+      if(grading.prefill){
+        state.answer=grading.example(stage.number);
+        for(const field of stage.fields||[]) state.fields[field.id]=field.expected;
+      }
       const planning = !!planRound();
       const continuingPlan = wasPlanning && planning;
       workspace.classList.toggle('plan-discussion', planning);
@@ -511,9 +526,8 @@
       recording.removeAttribute('src');
       recording.load();
     }
-    function handoff() {
-      hideWorkspace();
-      if(!practicing) sfx('door');
+    async function handoff() {
+      handedOff = true;
       const learning=[...(pilot?.rounds||[]).map((round,i)=>reviewRound(round,i,true)),
         ...(plan?.rounds||[]).map((round,i)=>reviewRound(round,i,false))];
       const rows = [];
@@ -527,6 +541,12 @@
         rows.push([stage.name,answer || '超时']);
         preopResults[stage.id] = {status,answer,duration:state.duration,actions:state.actions.slice()};
       }
+      if(!practicing&&grading.enabled){
+        sfx('stopSpeech');
+        await onHandoffReview(learning);
+      }
+      hideWorkspace();
+      if(!practicing) sfx('door');
       onHandoff({learning,rows,preopResults,communicationReply,medicationList});
     }
 
@@ -538,7 +558,7 @@
       state.submitted = true;
       state.simulated = simulated;
       state.timedOut = timedOut;
-      state.duration=Math.round((performance.now()-state.startedAt)/100)/10;
+      state.duration=Math.round((performance.now()-state.startedAt-(state.gradingMs||0))/100)/10;
       for(const field of stage.fields||[]){
         if(state.fields[field.id]) state.actions.push({title:field.label+' · '+state.fields[field.id]});
       }
@@ -553,10 +573,11 @@
       }
     }
 
-    function submit() {
+    async function submit() {
       if (index < 0 || handedOff) return;
       const stage = currentStage();
       const state = currentState();
+      if (state.grading) return;
       if (state.submitted) {
         if (index === stages.length - 1) handoff();
         else enterStage(index + 1);
@@ -564,7 +585,7 @@
       }
       if (reviewingVisitRound) {
         reviewingVisitRound = false;
-        state.answer = '';
+        state.answer = grading.example(stage.number,visitReplies.length+1);
         renderStage();
         if (visitReplies.length === 1 && pilot.views?.length > 1) selectAirwayView(1);
         answer.focus({preventScroll:true});
@@ -576,12 +597,35 @@
       let issue = '';
       if (capture) issue = '请结束录音后再提交作答。';
       else if (field) issue = state.fields[field.id] ? field.feedback || `请复核「${field.label}」的选择。` : `请选择「${field.label}」。`;
-      else if (!state.answer.trim() && !state.audio) issue = `${stage.answerLabel || '作答记录'}需要填写后提交${voiceAvailable ? '，也可以录音作答' : ''}。`;
+      else if (!state.answer.trim() && (grading.enabled||!state.audio)) issue = `${stage.answerLabel || '作答记录'}需要填写后提交${voiceAvailable&&!grading.enabled ? '，也可以录音作答' : ''}。`;
       if (issue) {
         sfx('notice');
         setFeedback('bad', '待完成事项', issue);
         feedback.scrollIntoView({ block: 'nearest' });
         return;
+      }
+      if(grading.enabled){
+        const round=visitActive()?visitRoundIndex()+1:undefined;
+        const selection=stage.fields?.find(field=>field.label==='ASA 分级');
+        state.grading=true;
+        submitButton.disabled=answer.disabled=simPass.disabled=simFail.disabled=true;
+        submitButton.textContent='AI 核验中…';
+        renderTasks();
+        setFeedback('good','正在核验作答','DeepSeek 正在核对本轮得分点。');
+        const started=performance.now();
+        const grade=await grading.grade(stage.number,state.answer.trim(),{round,selection:selection&&state.fields[selection.id]});
+        state.gradingMs=(state.gradingMs||0)+performance.now()-started;
+        state.grading=false;
+        if(handedOff||currentState()!==state) return;
+        submitButton.disabled=false;
+        if(grade.error){
+          renderStage();
+          setFeedback('bad','评分暂未完成',grade.error);
+          feedback.scrollIntoView({block:'nearest'});
+          return;
+        }
+        if(round) visitGrades.push(grade);
+        else state.grade=grade;
       }
       if (visitActive()) {
         visitReplies.push(state.answer.trim());
@@ -602,7 +646,7 @@
 
     function simulate(passed) {
       const state = currentState();
-      if (!state || state.submitted || reviewingVisitRound || handedOff) return;
+      if (!state || state.grading || state.submitted || reviewingVisitRound || handedOff) return;
       const stage = currentStage();
       if (!passed) {
         state.actions.push({title:'模拟回答错误'});
@@ -661,6 +705,7 @@
         index=-1;
         handedOff=reviewingVisitRound=false;
         visitReplies.length=0;
+        visitGrades.length=0;
         activeView=0;
         communicationReply=replyChoice.value='';
         medicationList='pending';

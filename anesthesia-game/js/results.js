@@ -2,16 +2,16 @@
 (function(){
 const outcome = {
   submitted: '已提交', simulated: '模拟通过', first: '一次通过',
-  review: '有差异', timeout: '超时', interrupted: '处置中断', pending: '未到达',
+  review: '有差异', timeout: '超时', fatal: '致命错误', interrupted: '处置中断', pending: '未到达',
 };
-const practiceOutcome={passed:'按时完成',timeout:'超时',interrupted:'处置中断',pending:'未到达'};
+const practiceOutcome={passed:'按时完成',reviewed:'带教接手',timeout:'超时',fatal:'患者模拟死亡',interrupted:'处置中断',pending:'未到达'};
 const elapsedText=seconds=>Number.isFinite(seconds)?seconds+' 秒':'—';
 const ghostDetailsId=number=>Number(number)===8?'endQ8Ghost':'endGhostQ'+number;
 function questionRange(group){
   const first=group.questions[0].number,last=group.questions.at(-1).number;
   return first===last?'第 '+first+' 题':`第 ${first}–${last} 题`;
 }
-const needsPractice = question => ['timeout', 'interrupted', 'pending'].includes(question.status);
+const needsPractice = question => ['timeout', 'fatal', 'interrupted', 'pending'].includes(question.status);
 const percent = (count, total) => total ? Math.round(count / total * 100) : null;
 
 function groupsFor(caseData, state, reference){
@@ -34,12 +34,14 @@ function groupsFor(caseData, state, reference){
       const notes = [];
       if(attempt){
         const { timedOut, completed, wrong, hint, help, simulated, timeUsed } = attempt;
-        if(timedOut) status = 'timeout';
+        if(attempt.fatal) status = 'fatal';
+        else if(timedOut) status = 'timeout';
         else if(!completed) status = 'interrupted';
         else if(wrong || hint || help) status = 'review';
         else status = simulated ? 'simulated' : 'first';
         notes.push(`作答 ${Math.round(timeUsed)} 秒`);
-        if(wrong) notes.push(`重试 ${wrong} 次`);
+        if(attempt.grade?.fatal) notes.push(`致命判定依据：「${attempt.grade.fatal.evidence}」`);
+        else if(wrong&&!attempt.grade) notes.push(`重试 ${wrong} 次`);
         if(hint) notes.push('使用提示');
         if(help) notes.push('请求协助');
         if(simulated) notes.push('模拟判定');
@@ -226,9 +228,9 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
         rows.set(point.row,points);
       }
       return `<details class="result-evidence"><summary>查看得分点</summary>${[...rows].map(([row,points])=>
-        `${rows.size>1?`<h6>${escape(row.label)}</h6>`:''}<ul>${points.map(({label,assessed,hit})=>{
-          const state=assessed ? hit ? row.simulated?'模拟得分':'已匹配' : '待复核' : '未评估';
-          return `<li data-gap="${assessed&&!hit}">${escape(label)} <small>${state}</small></li>`;
+        `${rows.size>1?`<h6>${escape(row.label)}</h6>`:''}<ul>${points.map(({label,assessed,hit,evidence})=>{
+          const state=assessed ? hit ? row.simulated?'模拟得分':'已得分' : row.timedOut?'超时未得分':row.source?'未得分':'待复核' : '未评估';
+          return `<li data-gap="${assessed&&!hit}">${escape(label)} <small>${state}${evidence?' · '+escape(evidence):''}</small></li>`;
         }).join('')}</ul>`).join('')}</details>`;
     }
     byId('endAnswers').innerHTML = groups.map(group => `<section class="result-answer-group">
@@ -271,7 +273,7 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
       const reasons=[];
       question.points=ability?.points.filter(point=>point.row.number===question.number);
       const missed=question.points?.filter(point=>point.assessed&&!point.hit).length;
-      if(missed) reasons.push(missed+' 个得分点待复核');
+      if(missed) reasons.push(missed+(ability?.gradedMode?' 个得分点未得分':' 个得分点待复核'));
       if(question.status==='review') reasons.push(...(question.notes||[]).slice(1));
       if(question.status==='review'&&!reasons.length) reasons.push('请回看本题作答');
       if(run){
@@ -304,15 +306,17 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     const stageScore = average(state.stats, 'total');
     const score = ability ? ability.score : stageScore;
     finalScore = score;
-    const scoreLabel=ability ? '能力总评 · '+(ability.simulated?'模拟成绩':'规则初评') : '术中综合得分';
+    const scoreLabel=state.patientDied?'本局评级':ability
+      ?'能力总评 · '+(ability.simulated?'模拟成绩':ability.gradedMode?'DeepSeek 得分点核验':'规则初评'):'术中综合得分';
     const grade = !state.won ? 'F' : score == null ? '—' : score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : 'D';
     byId('endMedal').dataset.grade = grade;
     byId('endGrade').textContent = grade;
-    byId('endStatus').textContent = !state.won ? '本次考核中断' : score == null ? '总评待完成' : '已完成考核';
-    byId('endScore').textContent = score ?? '—';
+    byId('endStatus').textContent = state.patientDied ? '患者模拟死亡 · 考核失败'
+      : !state.won ? '本次考核中断' : score == null ? '总评待完成' : '已完成考核';
+    byId('endScore').textContent = state.patientDied?'F':score??'—';
     byId('endScoreLabel').textContent=scoreLabel;
     byId('endBoardLabel').textContent=scoreLabel;
-    byId('endBoardScore').textContent = score == null ? '—' : `${score} 分`;
+    byId('endBoardScore').textContent = state.patientDied?'F 级':score==null?'—':`${score} 分`;
     byId('endStages').innerHTML = state.stats.length ? `<h4>术中节点评价</h4>
       <ul>${state.stats.map(stage => `<li><b>${escape(stage.stage)}</b><span>${stage.grade} 级 · ${stage.total} 分</span>
         <small>速度 ${stage.speed} · 准确 ${stage.acc} · 稳定 ${stage.stable}</small></li>`).join('')}</ul>` : '';
@@ -323,12 +327,12 @@ function createResults({ caseData, escapeHTML: escape, reference, logRow, onPrac
     bar.value = score ?? 0;
     bar.setAttribute('aria-label',scoreLabel);
     const summary=[];
-    if(!state.won) summary.push([state.stage?.name,state.cause].filter(Boolean).join(' · '));
+    if(!state.won&&state.cause) summary.push([state.stage?.name,state.cause].filter(Boolean).join(' · ')+'。');
     if(ability?.evaluated) summary.push(`已评 ${ability.evaluated} / ${ability.points.length} 项得分点，命中 ${ability.hitCount} 项。`);
     if(firstReview) summary.push(`建议先回看「${firstReview.group}」第 ${firstReview.number} 题。`);
     byId('endSub').textContent=summary.join(' ');
     const tags=[`${questions.filter(q=>!needsPractice(q)).length} / ${questionCount} 题按时完成`];
-    if(stageScore!=null&&ability) tags.push(`术中综合 ${stageScore} 分`);
+    if(stageScore!=null&&ability) tags.push(`${state.patientDied?'已完成术中节点均分':'术中综合'} ${stageScore} 分`);
     if(ability) tags.push(ability.simulated?`含模拟 ${ability.simulated} 题`:`实答 ${ability.answered} 题`);
     byId('endTags').innerHTML = tags.map(tag => `<li>${escape(tag)}</li>`).join('');
 
